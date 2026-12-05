@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Генератор зомби — Система Развития (v8.61)</title>
-<meta name="description" content="Веб-версия зомби-генератора v8.61: буквенный код, характеристики, способности, комбо-умения, Жемчуг Развития.">
+<title>Система Развития — Портал генераторов (v9.0, монолит v8.62)</title>
+<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), имена NPC. Вкладки — как листы таблицы.">
 <style>
   :root {
     --bg: #121216;
@@ -14,18 +14,22 @@
     --accent: #7fb069;
     --accent2: #56c271;
     --line: #2c2c35;
+    --tabbar-h: 52px;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--ink);
     font-family: "Segoe UI", "Noto Sans", Arial, sans-serif;
     line-height: 1.45;
+    padding-bottom: calc(var(--tabbar-h) + 12px);
   }
-  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 24px 16px 40px; }
   header.site { text-align: center; margin-bottom: 20px; }
-  header.site h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .5px; }
+  header.site h1 { margin: 0 0 6px; font-size: clamp(1.4rem, 5.5vw, 1.9rem); letter-spacing: .5px; }
   header.site h1 .rot { color: var(--accent2); }
   header.site .sub { color: var(--muted); font-size: 14px; }
+
+  /* ---------- Панель настроек ---------- */
   .panel {
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
     padding: 18px; display: grid; gap: 14px; grid-template-columns: 1fr 1fr;
@@ -51,11 +55,11 @@
     background: #101015; border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
   }
   button.ghost:hover { border-color: var(--accent2); }
-  #status { color: #d9a441; font-size: 13px; min-height: 1em; }
-  #cardSlot { margin-top: 22px; }
-  #cardSlot[hidden] { display: none; }
+  .status { color: #d9a441; font-size: 13px; min-height: 1em; }
+  .card-slot { margin-top: 22px; }
+  .card-slot[hidden] { display: none; }
 
-  /* ---------- Карточка зомби (стиль таблицы, v8.61) ---------- */
+  /* ---------- Карточка (стиль таблицы) ---------- */
   .zcard {
     background: var(--card-bg-gradient);
     color: #26262e;
@@ -71,14 +75,6 @@
     color: var(--rarity-text-color); background: var(--rarity-bg); border: 1px solid var(--rarity-color);
   }
   .zsub { color: var(--rarity-text-color); opacity: .85; font-size: 13px; margin-top: 2px; }
-  .chips { margin: 10px 0 4px; display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip {
-    display: inline-block; min-width: 26px; text-align: center; padding: 3px 8px;
-    border-radius: 8px; font-weight: 800; font-size: 14px;
-  }
-  .chip.lead { color: #fff; background: var(--rarity-color); }
-  .chip.supp { color: var(--rarity-text-color); background: var(--rarity-bg); border: 1px solid var(--rarity-color); }
-  .flavor { font-style: italic; color: #55555f; font-size: 13.5px; margin: 8px 0 12px; }
   .vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
   .vital {
     background: var(--rarity-bg); border: 1px solid var(--line); border-radius: 10px;
@@ -94,83 +90,364 @@
   .stat-name { font-size: 11px; color: #66666f; font-weight: 600; }
   .stat-val { font-size: 19px; font-weight: 800; color: #23232b; }
   .stat-mod { font-size: 11px; color: #8a8a96; }
-  .immunity-line { font-size: 13px; color: #55555f; margin: 2px 0 10px; }
-  .mut-box {
-    background: var(--rarity-bg); border-left: 4px solid var(--rarity-color);
-    border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 10px 0;
-  }
-  .unique-box {
-    background: var(--rarity-bg); border: 1px solid var(--rarity-color);
-    border-radius: 12px; padding: 12px 14px; margin: 10px 0; font-size: 14px;
-    box-shadow: 0 4px 14px var(--rarity-glow);
-  }
-  .unique-box.empty { color: #77777f; border-style: dashed; box-shadow: none; }
-  .u-title { font-weight: 800; color: var(--rarity-text-color); margin-bottom: 4px; }
-  .u-text { color: #33333c; }
   .section-title { font-weight: 800; color: var(--rarity-text-color); margin: 14px 0 6px; font-size: 15px; }
   .abilities { font-size: 14px; }
-  .skills-line, .reward-line { font-size: 14px; margin-top: 10px; background: #ffffffcc; border: 1px solid rgba(0,0,0,.08); border-radius: 10px; padding: 8px 10px; }
   .raw-table { margin-top: 12px; font-size: 13px; }
   .raw-table summary { cursor: pointer; color: #66666f; }
   .raw-table table { width: 100%; border-collapse: collapse; margin-top: 8px; }
   .raw-table td { border: 1px solid rgba(0,0,0,.1); padding: 5px 8px; vertical-align: top; }
   .raw-table td:first-child { font-weight: 700; white-space: nowrap; color: var(--rarity-text-color); }
+
+  /* ---------- Инфо-блоки (структура листов) ---------- */
+  .info-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; margin-top: 16px;
+  }
+  .info-card h2 { margin: 0 0 8px; font-size: 17px; }
+  .info-card p { margin: 6px 0; font-size: 14px; color: #c9c9d4; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; margin-left: 8px; vertical-align: middle; }
+  .badge.ok { background: rgba(86, 194, 113, .15); color: var(--accent2); border: 1px solid rgba(86,194,113,.4); }
+  .badge.soon { background: rgba(217, 164, 65, .12); color: #d9a441; border: 1px solid rgba(217,164,65,.35); }
+  .badge.need { background: rgba(126, 126, 142, .12); color: #b0b0c0; border: 1px solid rgba(126,126,142,.35); }
+  .table-scroll { overflow-x: auto; margin: 10px 0 4px; }
+  .sheet-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 480px; }
+  .sheet-table th, .sheet-table td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  .sheet-table th { background: #101015; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .sheet-table td:first-child { white-space: nowrap; }
+  details.columns { margin-top: 10px; }
+  details.columns summary { cursor: pointer; color: var(--accent2); font-size: 14px; }
+  details.columns .table-scroll { margin-top: 8px; }
+  .menu-list { columns: 2; column-gap: 24px; font-size: 13.5px; color: #c9c9d4; margin: 8px 0 0; padding-left: 20px; }
+  .menu-list li { margin-bottom: 3px; break-inside: avoid; }
+  @media (max-width: 640px) { .menu-list { columns: 1; } }
+
+  /* ---------- Имена NPC ---------- */
+  .npc-name-item {
+    background: #101015; border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; margin-top: 8px; font-size: 15px;
+  }
+
+  /* ---------- Вкладки-«листы» (как в таблице) ---------- */
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; height: var(--tabbar-h);
+    background: #17171d; border-top: 1px solid var(--line);
+    display: flex; align-items: stretch; gap: 2px;
+    overflow-x: auto; padding: 6px 10px 0; z-index: 10;
+  }
+  .tabbar::-webkit-scrollbar { height: 0; }
+  .tab {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 6px;
+    padding: 8px 16px; font-size: 14px; font-weight: 600; color: var(--muted);
+    background: #101015; border: 1px solid var(--line); border-bottom: none;
+    border-radius: 10px 10px 0 0; cursor: pointer; white-space: nowrap;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab.active {
+    background: var(--panel); color: var(--accent2);
+    border-color: var(--accent2); box-shadow: 0 -3px 0 var(--accent2) inset;
+  }
+  .tab .ico { font-size: 15px; }
+  section.tabpage { display: none; }
+  section.tabpage.active { display: block; }
+  .tab-note { color: var(--muted); font-size: 13px; margin: -6px 0 16px; }
+
   footer.site { margin-top: 30px; color: #77778a; font-size: 12.5px; text-align: center; }
   footer.site a { color: var(--accent2); text-decoration: none; }
+
   @media (max-width: 640px) {
     .panel { grid-template-columns: 1fr; }
     .vitals, .statgrid { grid-template-columns: repeat(2, 1fr); }
     .zname { font-size: 19px; }
+    .tab { padding: 8px 12px; font-size: 13px; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="site">
-    <h1>Генератор <span class="rot">зомби</span> — Система Развития</h1>
-    <div class="sub">Базовый тип · буквенный код · логика v8.61 — один в один с таблицей</div>
+    <h1>Система <span class="rot">Развития</span> — Портал генераторов</h1>
+    <div class="sub">веб-порт монолита v8.62 · вкладки — как листы таблицы</div>
   </header>
 
-  <section class="panel">
-    <div class="field">
-      <label for="lvl">Уровень зомби</label>
-      <input id="lvl" type="number" min="1" max="100" value="15">
+  <!-- ================= ВКЛАДКА: ЗОМБИ ================= -->
+  <section class="tabpage active" id="page-zombie">
+    <p class="tab-note">Генератор Зомби · базовый тип (буквенный код) · <b>v8.62</b> — один в один с таблицей.</p>
+    <div class="panel">
+      <div class="field">
+        <label for="lvl">Уровень зомби</label>
+        <input id="lvl" type="number" min="1" max="100" value="15">
+      </div>
+      <div class="field">
+        <label for="rar">Редкость</label>
+        <select id="rar">
+          <option value="Случайная" selected>Случайная</option>
+          <option value="Обычный">Обычный</option>
+          <option value="Необычный">Необычный</option>
+          <option value="Редкий">Редкий</option>
+          <option value="Эпический">Эпический</option>
+          <option value="Легендарный">Легендарный</option>
+        </select>
+      </div>
+      <div class="field wide">
+        <label for="code">Буквенный код (пусто = случайный)</label>
+        <input id="code" type="text" placeholder="напр. DHp · заглавные — ведущие метки, строчные — поддержка" autocomplete="off" spellcheck="false">
+        <div class="hint">Заглавная буква: +10 к своей характеристике и её способность. Строчная: +5 и комбо с ведущей. Повторы складываются и усиливают комбо. Инициатива = 1d10 + мод. наибольшей из Ловкости, Интеллекта и Восприятия (v8.62).</div>
+      </div>
+      <div class="btns">
+        <button class="go" id="btnGo">Сгенерировать</button>
+        <button class="ghost" id="btnReroll">Случайный код</button>
+        <button class="ghost" id="btnPng" hidden>⬇ Скачать PNG</button>
+        <span class="status" id="status"></span>
+      </div>
     </div>
-    <div class="field">
-      <label for="rar">Редкость</label>
-      <select id="rar">
-        <option value="Случайная" selected>Случайная</option>
-        <option value="Обычный">Обычный</option>
-        <option value="Необычный">Необычный</option>
-        <option value="Редкий">Редкий</option>
-        <option value="Эпический">Эпический</option>
-        <option value="Легендарный">Легендарный</option>
-      </select>
+    <div class="card-slot" id="cardSlot" hidden></div>
+  </section>
+
+  <!-- ================= ВКЛАДКА: ЖИВОТНЫЕ ================= -->
+  <section class="tabpage" id="page-beast">
+    <p class="tab-note">Генератор Животных (Бестии) · <b>v8.62</b> — 1000 видов, 24 стихии, база реальных статов 77 видов.</p>
+    <div class="panel">
+      <div class="field">
+        <label for="bLvl">Уровень зверя (0–100, 0 = питомец)</label>
+        <input id="bLvl" type="number" min="0" max="100" value="15">
+      </div>
+      <div class="field">
+        <label for="bEl">Стихия</label>
+        <select id="bEl">
+          <option value="Случайная" selected>Случайная (родная выбранного зверя)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="bRar">Редкость</label>
+        <select id="bRar">
+          <option value="Случайная" selected>Случайная (по пригодности стихии)</option>
+          <option value="Обычный">Обычный</option>
+          <option value="Необычный">Необычный</option>
+          <option value="Редкий">Редкий</option>
+          <option value="Эпический">Эпический</option>
+          <option value="Легендарный">Легендарный</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="bBeast">Зверь (вид)</label>
+        <input id="bBeast" type="text" placeholder="напр. Волк, Дракон, Тигр" autocomplete="off" spellcheck="false">
+        <div class="hint">«Случайный» или имя вида. Матчинг по словам: «Зомби-пёс» ловит вид «Собака (пёс, псина…)». Чужая стихия добавляет прилагательное — «Ледяная выдра».</div>
+      </div>
+      <div class="btns">
+        <button class="go" id="btnBeastGo">Сгенерировать зверя</button>
+        <button class="ghost" id="btnBeastReroll">Случайный вид</button>
+        <button class="ghost" id="btnBeastPng" hidden>⬇ Скачать PNG</button>
+        <span class="status" id="beastStatus"></span>
+      </div>
     </div>
-    <div class="field wide">
-      <label for="code">Буквенный код (пусто = случайный)</label>
-      <input id="code" type="text" placeholder="напр. DHp · заглавные — ведущие метки, строчные — поддержка" autocomplete="off" spellcheck="false">
-      <div class="hint">Заглавная буква: +10 к своей характеристике и её способность. Строчная: +5 и комбо с ведущей. Повторы складываются и усиливают комбо.</div>
+    <div class="card-slot" id="beastCardSlot" hidden></div>
+  </section>
+
+  <!-- ================= ВКЛАДКА: NPC ================= -->
+  <section class="tabpage" id="page-npc">
+    <p class="tab-note">Генератор NPC · <span class="badge ok">имена — работают</span> <span class="badge need">полный генератор — нужен экспорт листов</span></p>
+    <div class="panel">
+      <div class="field">
+        <label for="npcPath">Путь</label>
+        <select id="npcPath">
+          <option value="Магический" selected>Магический</option>
+          <option value="Технологический">Технологический</option>
+          <option value="Генетический">Генетический</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="npcLvl">Уровень</label>
+        <input id="npcLvl" type="number" min="1" max="100" value="15">
+      </div>
+      <div class="btns">
+        <button class="go" id="btnNpcName">Сгенерировать имя</button>
+      </div>
     </div>
-    <div class="btns">
-      <button class="go" id="btnGo">Сгенерировать</button>
-      <button class="ghost" id="btnReroll">Случайный код</button>
-      <button class="ghost" id="btnPng" hidden>⬇ Скачать PNG</button>
-      <span id="status"></span>
+    <div id="npcNameList"></div>
+    <div class="info-card">
+      <h2>Что уже перенесено</h2>
+      <p>Имена NPC по путям — дословно из монолита: Технологический — «позывной-XX» Mk. по уровню, Генетический — эпитет + имя, Магический — имя «из места».</p>
+      <p>Полный генератор NPC тянет способности путей, классы и предметы с листов «Умения» / «ДНК» / «Технологии» / «Справочник» / «Синергия» — чтобы перенести его на сайт один в один, нужен экспорт этих листов (CSV). Формулы, которые уже известны из кода: СС = 18 + мод. ресурсной характеристики пути, пассивное восприятие = 18 + мод. Восприятия, инициатива = 1d10 + мод. наибольшей из Ловкости/Интеллекта/Восприятия, навыки: количество 3 + ур./4 (кап 14), бюджет 15 + 1 за каждые 10 уровней.</p>
+    </div>
+    <div class="info-card">
+      <h2>Лист «Сундук NPC» — колонки</h2>
+      <div class="table-scroll">
+        <table class="sheet-table">
+          <tr><th>#</th><th>Колонка</th></tr>
+          <tr><td>1–10</td><td>Дата · Имя · Путь · Специализация · Редкость спеки · Уровень · Хиты · ПЗ · Скорость · Инициатива</td></tr>
+          <tr><td>11–15</td><td>СС · Пассивное восприятие · Атака · Урон · Навыки</td></tr>
+          <tr><td>16–18</td><td>Характеристики (с мод.) · Слоты способностей · Классовые способности</td></tr>
+          <tr><td>19–23</td><td>Оружие · Броня · Инвентарь · Награда (опыт) · Жемчуг (ОР)</td></tr>
+          <tr><td>24–26</td><td>Картинка · Артефакты · Пороговые особенности</td></tr>
+        </table>
+      </div>
+      <ul class="menu-list">
+        <li>Сгенерировать случайного NPC</li>
+        <li>🎯 Вехи 25/50/100: списки по классу</li>
+      </ul>
     </div>
   </section>
 
-  <div id="cardSlot" hidden></div>
+  <!-- ================= ВКЛАДКА: ПРЕДМЕТЫ ================= -->
+  <section class="tabpage" id="page-items">
+    <p class="tab-note">Генератор предметов (v7.7) · <span class="badge soon">данные в коде — перенос следующим шагом</span></p>
+    <div class="info-card" style="margin-top:0">
+      <h2>Как работает в таблице</h2>
+      <p>Основа предмета берётся из «Справочника» (или встроенного пула), редкость — по уровню или случайно, БД на 60 предметов строится из кода, карточка предмета — с кнопкой PNG. Встроенный пул гарантирует заполнение любого места экипировки NPC.</p>
+      <ul class="menu-list">
+        <li>Сгенерировать предмет</li>
+        <li>🎒 Сгенерировать предметы (v7.1)</li>
+        <li>🃏 Показать карточку предмета</li>
+        <li>🔧 Пересобрать БД (60 шт., 5 редкостей)</li>
+        <li>🩺 Диагностика</li>
+        <li>🧪 Тест генератора (200 шт.)</li>
+        <li>🛠 Панель: создать/проверить</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h2>Лист «Сундук» (предметы) — колонки</h2>
+      <div class="table-scroll">
+        <table class="sheet-table">
+          <tr><th>Колонки</th><th>Дата · Название · Путь · Тип · Редкость · Уровень · Слот · Описание · Урон · Защита (ПЗ) · Характеристики · Картинка</th></tr>
+        </table>
+      </div>
+      <p>Редкости: Обычная · Необычная · Редкая · Эпическая · Легендарная · Уникальная.</p>
+    </div>
+  </section>
+
+  <!-- ================= ВКЛАДКА: АРТЕФАКТЫ ================= -->
+  <section class="tabpage" id="page-artifacts">
+    <p class="tab-note">Генератор артефактов · <span class="badge need">нужен экспорт листа способностей</span></p>
+    <div class="info-card" style="margin-top:0">
+      <h2>Как работает в таблице</h2>
+      <p>Артефакт собирается из вложенной способности, слота и описания: путь (Магический / Технологический / Генетический), слот экипировки, редкость, эффект. Каждый артефакт выводится карточкой с кнопкой PNG и попадает в «Сундук Артефактов». Дизайн новой версии ядра артефактов (замена, впитывание ОР Жемчуга, пассивы, приманка) зафиксирован в репозитории проекта: <code>artifacts/ДИЗАЙН_артефактов.md</code>.</p>
+      <ul class="menu-list">
+        <li>Сгенерировать артефакт</li>
+        <li>Синергия: лист «способность → предмет»</li>
+        <li>Синергия: пересобрать автоподбор</li>
+      </ul>
+    </div>
+    <div class="info-card">
+      <h2>Лист «Сундук Артефактов» — колонки</h2>
+      <div class="table-scroll">
+        <table class="sheet-table">
+          <tr><th>Колонки</th><th>Дата · Название · Путь · Слот · Редкость · Описание · Вложенный эффект · Характеристики / Урон · Синергия · Картинка</th></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ВКЛАДКА: СПРАВОЧНИК ================= -->
+  <section class="tabpage" id="page-guide">
+    <p class="tab-note">Карта таблицы: каждый лист таблицы → его вкладка на сайте и статус переноса.</p>
+    <div class="info-card" style="margin-top:0">
+      <h2>Листы таблицы и статус переноса</h2>
+      <div class="table-scroll">
+        <table class="sheet-table">
+          <tr><th>Лист таблицы</th><th>Что делает</th><th>На сайте</th><th>Статус</th></tr>
+          <tr><td>Генератор Зомби</td><td>Зомби базового типа: буквенный код, редкость, характеристики, навыки, комбо, Жемчуг</td><td>вкладка «🧟 Зомби»</td><td><span class="badge ok">✅ перенесён (v8.62)</span></td></tr>
+          <tr><td>Бестиарий Зомби</td><td>История генераций зомби</td><td>таблица результатов под карточкой + PNG</td><td><span class="badge ok">✅</span></td></tr>
+          <tr><td>Генератор Животных</td><td>Стихийные звери: 1000 видов, 24 стихии, пригодность, размеры</td><td>вкладка «🐾 Животные»</td><td><span class="badge ok">✅ перенесён (v8.62)</span></td></tr>
+          <tr><td>Виды Животных</td><td>Сид 1000 видов (Имя|Род|Размер|Сильные|Слабые|Стихия)</td><td>внутри beast-seeds.js</td><td><span class="badge ok">✅</span></td></tr>
+          <tr><td>База Животных (1 ур.)</td><td>Реальные статы 77 видов на 1-м уровне</td><td>внутри beast-seeds.js</td><td><span class="badge ok">✅</span></td></tr>
+          <tr><td>Бестиарий Животных</td><td>История генераций зверей (21 колонка)</td><td>таблица результатов под карточкой + PNG</td><td><span class="badge ok">✅</span></td></tr>
+          <tr><td>Генератор NPC</td><td>NPC: пути, специализации, способности, снаряжение</td><td>вкладка «🧑 NPC» (имена)</td><td><span class="badge need">нужен экспорт листов способностей</span></td></tr>
+          <tr><td>Генератор предметов</td><td>Предметы по путям: основы, редкости, карточки</td><td>вкладка «🎒 Предметы»</td><td><span class="badge soon">данные в коде — порт готовится</span></td></tr>
+          <tr><td>Сундук Артефактов</td><td>Артефакты: вложенные способности, слоты, синергии</td><td>вкладка «✨ Артефакты»</td><td><span class="badge need">нужен экспорт листа способностей</span></td></tr>
+          <tr><td>Умения / Генератор Умений</td><td>Умения из текста и из таблицы, Сундук Умений</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
+          <tr><td>ДНК · Технологии</td><td>Мутации и технологии (видовые/моделевые способности)</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
+          <tr><td>Локации · События · Ингредиенты · Лут</td><td>Локации/аномалии, события, ингредиенты, лут в локации</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
+          <tr><td>Синергия · Оружие · Расчёт опыта</td><td>Служебные листы: синергии, профили оружия, формулы ОР</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
+        </table>
+      </div>
+      <details class="columns">
+        <summary>Сундуки таблицы — реальные колонки (из кода монолита)</summary>
+        <div class="table-scroll">
+          <table class="sheet-table">
+            <tr><th>Сундук</th><th>Колонки</th></tr>
+            <tr><td>Бестиарий Зомби</td><td>Дата · Название · Буквенный код · Редкость · Уровень · Сила · Ловкость · Интеллект · Стойкость · Восприятие · Живучесть · Выносливость · Ресурс · Хиты · ПЗ · Скорость · Инициатива · Способности · Картинка</td></tr>
+            <tr><td>Бестиарий Животных</td><td>Дата · Название · Стихия · Редкость · Пригодность · Уровень · Сила · Ловкость · Интеллект · Стойкость · Восприятие · Живучесть · Выносливость · Стихия (8-й стат) · Хиты · ПЗ · Скорость · Инициатива · Способности · Картинка · Размер</td></tr>
+            <tr><td>Сундук NPC</td><td>Дата · Имя · Путь · Специализация · Редкость спеки · Уровень · Хиты · ПЗ · Скорость · Инициатива · СС · Пассивное восприятие · Атака · Урон · Навыки · Характеристики (с мод.) · Слоты способностей · Классовые способности · Оружие · Броня · Инвентарь · Награда (опыт) · Жемчуг (ОР) · Картинка · Артефакты · Пороговые особенности</td></tr>
+            <tr><td>Сундук (предметы)</td><td>Дата · Название · Путь · Тип · Редкость · Уровень · Слот · Описание · Урон · Защита (ПЗ) · Характеристики · Картинка</td></tr>
+            <tr><td>Сундук Артефактов</td><td>Дата · Название · Путь · Слот · Редкость · Описание · Вложенный эффект · Характеристики / Урон · Синергия · Картинка</td></tr>
+            <tr><td>Сундук Умений</td><td>Дата · Название · Редкость · Описание · Эффект · Активация · Длительность · Время каста · Откат · Классы · Картинка</td></tr>
+            <tr><td>Сундук Событий</td><td>Дата · Название · Тип · Редкость · Описание · Что происходит · Проверка · Длительность · Награда · Осложнение · Картинка</td></tr>
+            <tr><td>Сундук Ингредиентов</td><td>Дата · Название · Тип · Редкость · Описание · Применение · Проверка добычи · Где добывается · Выход · Осложнение · Картинка</td></tr>
+            <tr><td>Сундук Локаций</td><td>Дата · Название · Тип · Уровень угрозы · Описание · Аномалия · Окружение · Угрозы/Монстры · Возможный хабар · Картинка</td></tr>
+            <tr><td>История Оповещений</td><td>Дата · Тип · Текст оповещения · Картинка</td></tr>
+          </table>
+        </div>
+      </details>
+      <details class="columns">
+        <summary>Меню «RPG Инструменты» монолита — все генераторы</summary>
+        <ul class="menu-list">
+          <li>Сгенерировать предмет</li>
+          <li>Сгенерировать умение (из текста)</li>
+          <li>Сгенерировать зомби</li>
+          <li>Сгенерировать артефакт</li>
+          <li>Сгенерировать случайного NPC</li>
+          <li>Сгенерировать Локацию / Аномалию</li>
+          <li>🎲 Сгенерировать Случайное событие</li>
+          <li>Сгенерировать Животное (Бестия)</li>
+          <li>🧪 Сгенерировать Ингредиент</li>
+          <li>🐾 Пересобрать лист видов животных (1000)</li>
+          <li>📖 Сгенерировать умение (из таблицы)</li>
+          <li>🧬 Сгенерировать ДНК мутацию</li>
+          <li>🦾 Сгенерировать Технологию</li>
+          <li>Сгенерировать Системное оповещение</li>
+          <li>📦 Сгенерировать Лут в локации</li>
+          <li>🔗 Синергия: лист «способность → предмет»</li>
+          <li>⚔ Оружие: таблица профилей / пересборка (250)</li>
+          <li>🧮 Расчёт опыта: формулы ОР и лута</li>
+          <li>🎯 Вехи 25/50/100: списки по классу</li>
+        </ul>
+      </details>
+    </div>
+  </section>
 
   <footer class="site">
-    Логика — монолит v8.61 (<a href="https://github.com/olegtrufanoff-code/sistema-razvitiya" target="_blank" rel="noopener">репозиторий проекта</a>) ·
-    базовый режим; некро-пути (Магический / Технологический / Генетический) добавим после экспорта данных из таблицы ·
+    Логика — монолит v8.62 (<a href="https://github.com/olegtrufanoff-code/sistema-razvitiya" target="_blank" rel="noopener">репозиторий проекта</a>) ·
+    вкладки-листы · некро-пути и остальные генераторы — по мере экспорта данных из таблицы ·
     <a href="https://github.com/olegtrufanoff-code/generator-site" target="_blank" rel="noopener">исходник сайта</a>
   </footer>
 </div>
+
+<!-- Вкладки-«листы» внизу, как в Google Таблице -->
+<nav class="tabbar" id="tabbar">
+  <button class="tab active" data-tab="zombie"><span class="ico">🧟</span> Зомби</button>
+  <button class="tab" data-tab="beast"><span class="ico">🐾</span> Животные</button>
+  <button class="tab" data-tab="npc"><span class="ico">🧑</span> NPC</button>
+  <button class="tab" data-tab="items"><span class="ico">🎒</span> Предметы</button>
+  <button class="tab" data-tab="artifacts"><span class="ico">✨</span> Артефакты</button>
+  <button class="tab" data-tab="guide"><span class="ico">📖</span> Справочник</button>
+</nav>
+
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="data.js"></script>
 <script src="logic.js"></script>
+<script src="beast-data.js"></script>
+<script src="beast-seeds.js"></script>
 <script src="app.js"></script>
+<script src="beast.js"></script>
+<script src="npc-names.js"></script>
+<script>
+  // Переключение вкладок-листов + хэш в адресе (#zombie, #beast, ...)
+  (function () {
+    var tabs = document.querySelectorAll(".tab");
+    var pages = document.querySelectorAll(".tabpage");
+    function show(name) {
+      tabs.forEach(function (t) { t.classList.toggle("active", t.dataset.tab === name); });
+      pages.forEach(function (p) { p.classList.toggle("active", p.id === "page-" + name); });
+      if (history.replaceState) history.replaceState(null, "", "#" + name);
+      window.scrollTo({ top: 0 });
+    }
+    tabs.forEach(function (t) {
+      t.addEventListener("click", function () { show(t.dataset.tab); });
+    });
+    var initial = (location.hash || "#zombie").replace("#", "");
+    var names = ["zombie", "beast", "npc", "items", "artifacts", "guide"];
+    show(names.indexOf(initial) !== -1 ? initial : "zombie");
+  })();
+</script>
 </body>
 </html>
