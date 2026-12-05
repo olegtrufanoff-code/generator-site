@@ -1,0 +1,470 @@
+// beast.js — веб-порт ядра генератора животных (beastRollOne, монолит v8.62).
+// Данные — beast-data.js (24 стихии) и beast-seeds.js (1000 видов + база 77);
+// вместо листов Google — аргументы {level, rarity, element, beast};
+// карточка «Бестиария Животных» рендерится на странице.
+(function () {
+  "use strict";
+
+  const SIZES = ["мелкий", "средний", "крупный", "исполинский"];
+
+  // --- Парсинг сидов (в таблице это листы; на сайте — строки сидов) ---
+  function parseSpeciesSeed() {
+    const out = [];
+    String(globalThis.BEAST_SPECIES_SEED || "").split("\n").forEach(function (l) {
+      if (!l.trim()) return;
+      const c = l.split("|").map(function (x) { return x.trim(); });
+      if (!c[0]) return;
+      const gender = c[1] === "ж" ? "ж" : "м";
+      const size = SIZES.indexOf(c[2]) !== -1 ? c[2] : "средний";
+      out.push([c[0], gender, size, c[3] || "", c[4] || "", c[5] || ""]);
+    });
+    return out;
+  }
+  function parseStatDBSeed() {
+    // числами делаем только стат-колонки 2–9 (имя/размер/примечание — строки),
+    // как в beastEnsureStatDB монолита
+    return String(globalThis.BEAST_STATDB_SEED || "").split("\n").filter(function (l) { return l.trim(); })
+      .map(function (l) {
+        return l.split("|").map(function (c, i) {
+          c = c.trim();
+          if (i >= 2 && i <= 9) {
+            const n = parseFloat(c.replace(",", "."));
+            if (c !== "" && !isNaN(n)) return n;
+          }
+          return c;
+        });
+      });
+  }
+  const SPECIES_ROWS = parseSpeciesSeed();
+  const STATDB_ROWS = parseStatDBSeed();
+
+  // ---------- ЧИСТОЕ ЯДРО (beastRollOne без листов) ----------
+  function rollBeastWeb(opts) {
+    const elements = globalThis.BEAST_ELEMENTS_KEYS;
+    // v8.24: поддержан 0-й уровень — питомцы (гл. 12.5)
+    let levelVal = Math.floor(Number(opts && opts.level));
+    if (isNaN(levelVal) || levelVal < 0 || levelVal > 100) levelVal = 15;
+    let rarityWish = String((opts && opts.rarity) || "Случайная");
+    let selectedElement = String((opts && opts.element) || "Случайная").trim();
+
+    // Зверь: «Случайный» или имя вида (матчинг как на листе «Виды Животных»)
+    let beastWish = String((opts && opts.beast) || "").trim();
+    const wishRandom = (!beastWish) || beastWish.toLowerCase() === "случайный" || beastWish === "—";
+    let beastNotFound = false;
+
+    let beast = null;
+    if (!wishRandom) {
+      const wLow = beastWish.toLowerCase();
+      for (let i = 0; i < SPECIES_ROWS.length; i++) {
+        if (String(SPECIES_ROWS[i][0]).toLowerCase() === wLow) { beast = SPECIES_ROWS[i]; break; }
+      }
+      if (!beast) {
+        for (let i = 0; i < SPECIES_ROWS.length; i++) {
+          if (String(SPECIES_ROWS[i][0]).toLowerCase().indexOf(wLow) !== -1) { beast = SPECIES_ROWS[i]; break; }
+        }
+      }
+      if (!beast) beastNotFound = true; // в таблице — toast; на сайте — просто случайный
+    }
+    if (!beast && SPECIES_ROWS.length) beast = SPECIES_ROWS[Math.floor(Math.random() * SPECIES_ROWS.length)];
+    if (!beast) beast = ["Волк", "м", "средний", "P,S,V", "I", "Тьма"]; // крайний фолбэк
+
+    const beastGender = (beast[1] === "ж") ? "ж" : "м";
+    const nativeElement = (elements.indexOf(beast[5]) !== -1) ? beast[5] : "Огонь";
+
+    // Стихия: закреплённая главнее; «Случайная» = родная стихия выбранного
+    // зверя (для случайного зверя — случайная из 24)
+    if (elements.indexOf(selectedElement) === -1) {
+      selectedElement = (!wishRandom) ? nativeElement : elements[Math.floor(Math.random() * elements.length)];
+    }
+
+    // Пригодность стихии зверю — по карте созвучий и конфликтов стихий
+    const fit = (selectedElement === nativeElement) ? "Родная"
+      : ((globalThis.BEAST_RESONANT[nativeElement] || []).indexOf(selectedElement) !== -1) ? "Созвучная"
+      : ((globalThis.BEAST_CONFLICTS[nativeElement] || []).indexOf(selectedElement) !== -1) ? "Конфликтная"
+      : "Нейтральная";
+
+    const elDef = globalThis.BEAST_ELEMENTS[selectedElement] || globalThis.BEAST_ELEMENTS["Огонь"];
+
+    // Имя: чужая стихия добавляет прилагательное («Ледяная выдра»);
+    // родная оставляет вид как есть; прилагательное не дублируется
+    const baseName = String(beast[0]);
+    const adjForm = (beastGender === "ж") ? elDef.adj[1] : elDef.adj[0];
+    const adjRoot = adjForm.toLowerCase().slice(0, -3);
+    const beastName = (selectedElement === nativeElement || baseName.toLowerCase().indexOf(adjRoot) !== -1)
+      ? baseName
+      : adjForm + " " + baseName.charAt(0).toLowerCase() + baseName.slice(1);
+
+    // ── v8.24: РОЛЛ РЕДКОСТИ — веса зависят от пригодности стихии ──
+    const RAR_NAMES = ["Обычный", "Необычный", "Редкий", "Эпический", "Легендарный"];
+    const RAR_MULT  = [1, 1.5, 2.5, 5, 7.5];
+    const FIT_WEIGHTS = {
+      "Родная":      [0, 25, 45, 22, 8],
+      "Созвучная":   [10, 45, 30, 12, 3],
+      "Нейтральная": [75, 18, 5, 1.8, 0.2],
+      "Конфликтная": [90, 9, 1, 0, 0]
+    };
+    let rarity = "Обычный";
+    let rarityMultiplier = 1;
+    let rarityPinned = false;
+    const rarityPin = { "обычн": 0, "необычн": 1, "редк": 2, "эпическ": 3, "легендарн": 4 };
+    const wishLow = (rarityWish || "").toLowerCase().replace(/ая$/i, "ый");
+    for (var rk in rarityPin) {
+      if (wishLow.indexOf(rk) === 0) {
+        rarityPinned = true;
+        rarity = RAR_NAMES[rarityPin[rk]];
+        rarityMultiplier = RAR_MULT[rarityPin[rk]];
+        break;
+      }
+    }
+    if (!rarityPinned) {
+      const w = FIT_WEIGHTS[fit] || FIT_WEIGHTS["Нейтральная"];
+      const roll = Math.random() * 100;
+      let acc = 0, idx = w.length - 1;
+      for (let i = 0; i < w.length; i++) { acc += w[i]; if (roll < acc) { idx = i; break; } }
+      rarity = RAR_NAMES[idx];
+      rarityMultiplier = RAR_MULT[idx];
+    }
+    const rarityCoeff = "×" + String(rarityMultiplier).replace(".", ",");
+
+    // ── v8.38 → v8.54: ЛЕСТНИЦА «ПЗИ ↔ РАЗМЕР» + БАЗА ЖИВОТНЫХ (1 ур.) ──
+    const SIZE_BASE = { "мелкий": 5, "средний": 8, "крупный": 11, "исполинский": 14 };
+    const SIZE_PTS = { "мелкий": 8, "средний": 16, "крупный": 24, "исполинский": 40 };
+    const SIZE_PZ  = { "мелкий": -3, "средний": 0, "крупный": 3, "исполинский": 6 };
+    const SIZE_SPD = { "мелкий": 1, "средний": 0, "крупный": 0, "исполинский": -1 };
+    const SIZE_ATK = { "мелкий": 0, "средний": 0, "крупный": 1, "исполинский": 2 };
+    let beastSize = beast[2] || "средний";
+    const upStats = String(beast[3] || "").split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; });
+    const downStats = String(beast[4] || "").split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; });
+
+    // ── v8.54→v8.55: БАЗА ЖИВОТНЫХ (1 ур.) — статы вида ──
+    const beastLowName = baseName.toLowerCase();
+    let dbRow = null;
+    if (STATDB_ROWS.length) {
+      const dbBase = function (s) { return String(s || "").toLowerCase().split("(")[0].trim(); };
+      for (var iDb = 0; iDb < STATDB_ROWS.length; iDb++) {
+        if (dbBase(STATDB_ROWS[iDb][0]) === beastLowName) { dbRow = STATDB_ROWS[iDb]; break; }
+      }
+      if (!dbRow) {
+        const beastTokens = beastLowName.split(/[^a-zа-яё0-9]+/).filter(function (t) { return t.length >= 3; });
+        for (var iDb2 = 0; iDb2 < STATDB_ROWS.length; iDb2++) {
+          const rowLow = String(STATDB_ROWS[iDb2][0]).toLowerCase();
+          if (!rowLow) continue;
+          let hit = (beastLowName.indexOf(rowLow) !== -1 || rowLow.indexOf(beastLowName) !== -1);
+          if (!hit) {
+            const rowTokens = rowLow.split(/[^a-zа-яё0-9]+/).filter(function (t) { return t.length >= 3; });
+            for (var tR = 0; tR < rowTokens.length && !hit; tR++) if (beastLowName.indexOf(rowTokens[tR]) !== -1) hit = true;
+            for (var tB = 0; tB < beastTokens.length && !hit; tB++) if (rowLow.indexOf(beastTokens[tB]) !== -1) hit = true;
+          }
+          if (hit) { dbRow = STATDB_ROWS[iDb2]; break; }
+        }
+      }
+    }
+    const dbNum = function (v) { const n = parseFloat(String(v === null || v === undefined ? "" : v).replace(",", ".")); return isNaN(n) ? null : n; };
+    const dbSize = dbRow ? String(dbRow[1] || "").trim().toLowerCase() : "";
+    if (SIZE_BASE[dbSize] !== undefined) beastSize = dbSize; // размер из базы главнее листа видов
+    // словари-фолбэки (когда ячейка листа пуста или вида нет в листе)
+    const SPECIES_SPD = [
+      { re: "волк|волч",                          spd: 13 }, // волк — рывок 56–64 км/ч
+      { re: "лось|сохат",                         spd: 13 }, // лось — 55–60 км/ч
+      { re: "медвед|мишк|топтыг",                 spd: 12 }, // медведь — 48–56 км/ч
+      { re: "собак|пёс|псин|дворняг|овчарк|лайк", spd: 11 }, // собака — 48–51 км/ч
+      { re: "кошк|кот|манул",                     spd: 11 }, // кошачьи — 45–48 км/ч
+      { re: "кабан|вепр|боров|свин",              spd: 10 }, // кабан — 40–50 км/ч
+      { re: "лис",                                spd: 10 }, // лиса — 40–50 км/ч
+      { re: "ворон|вороб|сорок|галк",             spd: 12 }, // птицы города — полёт 30–60 км/ч
+      { re: "крыс",                               spd: 4 },  // крыса — ~8 км/ч
+      { re: "мыш",                                spd: 4 }   // мышь — ~13 км/ч
+    ];
+    const SPECIES_STR = [
+      { re: "медвед|мишк|топтыг",                 str: 40 }, // ×4 — база генератора (Б2/Б4)
+      { re: "лось|сохат",                         str: 40 }, // ×4, таблица Б
+      { re: "кабан|вепр|боров|свин",              str: 30 }, // ×3, таблица Б
+      { re: "волк|волч",                          str: 20 }, // ×2, таблица Б
+      { re: "собак|пёс|псин|дворняг|овчарк|лайк", str: 15 }, // ×1,5, таблица Б
+      { re: "лис",                                str: 10 }, // таблица Б
+      { re: "кошк|кот|манул",                     str: 3 },  // ×0,3 — Б2
+      { re: "ворон|вороб|сорок|галк",             str: 1 },  // птицы города
+      { re: "крыс",                               str: 1 },
+      { re: "мыш",                                str: 1 }
+    ];
+    let dictSpd = null;
+    for (var iSpd = 0; iSpd < SPECIES_SPD.length; iSpd++) {
+      if (new RegExp(SPECIES_SPD[iSpd].re).test(beastLowName)) { dictSpd = SPECIES_SPD[iSpd].spd; break; }
+    }
+    let dictStr = null;
+    for (var iStr = 0; iStr < SPECIES_STR.length; iStr++) {
+      if (new RegExp(SPECIES_STR[iStr].re).test(beastLowName)) { dictStr = SPECIES_STR[iStr].str; break; }
+    }
+    // колонки базы: 0 Вид | 1 Размер | 2 Скорость | 3 Сила | 4 Ловкость |
+    // 5 Интеллект | 6 Стойкость | 7 Восприятие | 8 Живучесть | 9 Выносливость | 10 Примечание
+    const dbV = dbRow ? [dbNum(dbRow[2]), dbNum(dbRow[3]), dbNum(dbRow[4]), dbNum(dbRow[5]), dbNum(dbRow[6]), dbNum(dbRow[7]), dbNum(dbRow[8]), dbNum(dbRow[9])]
+                      : [null, null, null, null, null, null, null, null];
+    const speciesStat = {
+      spd: (dbV[0] !== null) ? dbV[0] : dictSpd,
+      P:   (dbV[1] !== null) ? dbV[1] : dictStr,
+      D: dbV[2], I: dbV[3], H: dbV[4], S: dbV[5], V: dbV[6], E: dbV[7]
+    };
+
+    // СБАЛАНСИРОВАННОЕ РАСПРЕДЕЛЕНИЕ ХАРАКТЕРИСТИК (v8.38)
+    const beastBase = (SIZE_BASE[beastSize] !== undefined) ? SIZE_BASE[beastSize] : 8;
+    let stats = { P: beastBase, D: beastBase, I: beastBase, H: beastBase, S: beastBase, V: beastBase, E: beastBase, N: beastBase };
+    const STAT_KEYS = ["P", "D", "I", "H", "S", "V", "E", "N"];
+
+    // (1) ОЧКИ РАЗМЕРА: сильные статы профиля ×3, слабые — 0, остальные ×0,5
+    const sizePts = (SIZE_PTS[beastSize] !== undefined) ? SIZE_PTS[beastSize] : 16;
+    const sizeW = {};
+    STAT_KEYS.forEach(function (k) {
+      if (upStats.indexOf(k) !== -1) sizeW[k] = 3;
+      else if (downStats.indexOf(k) !== -1) sizeW[k] = 0;
+      else sizeW[k] = 0.5;
+    });
+    const sumSizeW = STAT_KEYS.reduce(function (a, k) { return a + sizeW[k]; }, 0);
+    let givenSize = 0;
+    STAT_KEYS.forEach(function (k) {
+      const pts = Math.floor(sizePts * sizeW[k] / sumSizeW);
+      stats[k] += pts;
+      givenSize += pts;
+    });
+    if (upStats.length) stats[upStats[0]] += sizePts - givenSize;
+
+    // ── v8.53→v8.54: СТАТЫ ВИДА на 1-м уровне — поверх лестницы размера ──
+    STAT_KEYS.forEach(function (k) {
+      if (speciesStat[k] !== null && speciesStat[k] !== undefined) stats[k] = speciesStat[k];
+    });
+
+    // (2) ОЧКИ УРОВНЯ (v8.54 — как в общих правилах): = (уровень − 1) × 1,5 ×
+    // редкость × пригодность (резонанс +10%, созвучие +5%, конфликт −10%)
+    const FIT_MOD = { "Родная": 1.1, "Созвучная": 1.05, "Нейтральная": 1.0, "Конфликтная": 0.9 };
+    let totalPoints = Math.max(0, Math.round((levelVal - 1) * 1.5 * rarityMultiplier * (FIT_MOD[fit] || 1)));
+
+    let bias = { P: 0.1, D: 0.1, I: 0.1, H: 0.1, S: 0.1, V: 0.1, E: 0.1, N: 0.1 };
+    const elBias = elDef.bias || {};
+    Object.keys(elBias).forEach(function (k) { bias[k] = (bias[k] || 0) + elBias[k]; });
+    // v8.25: архетип правит и рост по уровням
+    STAT_KEYS.forEach(function (k) {
+      if (upStats.indexOf(k) !== -1) bias[k] += 0.15;
+      else if (downStats.indexOf(k) !== -1) bias[k] *= 0.35;
+    });
+    let sumBias = STAT_KEYS.reduce(function (a, k) { return a + bias[k]; }, 0);
+    STAT_KEYS.forEach(function (k) { bias[k] /= sumBias; });
+
+    let distributedPoints = 0;
+    STAT_KEYS.forEach(function (k) {
+      const pts = Math.floor(totalPoints * bias[k]);
+      stats[k] += pts;
+      distributedPoints += pts;
+    });
+    let remainder = totalPoints - distributedPoints;
+    if (remainder > 0) {
+      stats[elDef.prim || "H"] += remainder;
+    }
+
+    // (3) Индивидуальный разброс особи ±1 — два волка никогда не одинаковы
+    STAT_KEYS.forEach(function (k) { stats[k] += Math.floor(Math.random() * 3) - 1; });
+
+    const modP = Math.floor((stats.P - 10) / 5);
+    const modD = Math.floor((stats.D - 10) / 5);
+    const modI = Math.floor((stats.I - 10) / 5);
+    const modH = Math.floor((stats.H - 10) / 5);
+    const modS = Math.floor((stats.S - 10) / 5);
+    const modV = Math.floor((stats.V - 10) / 5);
+    const modE = Math.floor((stats.E - 10) / 5);
+    const modN = Math.floor((stats.N - 10) / 5);
+
+    // v8.25: производные учитывают размер (панцирь исполина толще, мышь юрче)
+    const hp = Math.max(1, stats.V + levelVal);
+    const pz = Math.max(1, 18 + modH + (SIZE_PZ[beastSize] || 0));
+    // v8.52→v8.54: СКОРОСТЬ ВИДА = база вида + модЛ (гл. Б1/Б4)
+    let spdBase = (speciesStat.spd !== null) ? speciesStat.spd : 5 + (SIZE_SPD[beastSize] || 0);
+    const speed = Math.max(1, spdBase + modD);
+    // v7.2: Инициатива — по правилам (гл. 4.5/8.1): наибольший из модов
+    // Ловкости, Интеллекта и Восприятия
+    const initMod = Math.max(modD, modI, modS);
+
+    // v7.2: МАСШТАБ по уровню — кости атак/способностей растут ступенями
+    const tierIdx = levelVal >= 50 ? 3 : (levelVal >= 25 ? 2 : (levelVal >= 10 ? 1 : 0));
+    const atkDice = ["1к6", "1к10", "2к6", "2к10"][tierIdx];
+    const bigDice = ["1к6", "1к10", "2к10", "3к10"][tierIdx];
+    const tierTN = tierIdx >= 2 ? 18 : 15;
+    const fMod = function (m) { return m >= 0 ? "+" + m : String(m); };
+    // Опыт (ОР) по правилам гл. 15.3: ОР = Уровень × коэффициент редкости
+    const orPoints = Math.max(1, Math.round(levelVal * rarityMultiplier));
+
+    // Способности стихии (v8.26: карта 24 стихий; токены подставляются)
+    const elAb = elDef.ab.map(function (t) {
+      return t.replace("{atk}", atkDice).replace("{big}", bigDice).replace("{tn}", String(tierTN))
+        .replace("{modN}", fMod(modN)).replace("{shell}", String(5 + tierIdx * 2))
+        .replace("{thorn}", String(3 + tierIdx)).replace("{heal}", tierIdx >= 2 ? "2к10" : "2к8");
+    });
+    // v8.27: способности берутся из пула стихии (7 шт.) случайно и БЕЗ повторов
+    const abPool = elAb.slice();
+    for (let i = abPool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = abPool[i]; abPool[i] = abPool[j]; abPool[j] = t;
+    }
+    let abilities = [abPool[0], abPool[1]];
+    if (rarity === "Редкий" || rarity === "Эпический" || rarity === "Легендарный") abilities.push(abPool[2]);
+    if (rarity === "Эпический" || rarity === "Легендарный") abilities.push(abPool[3]);
+
+    // v8.27: набор атак выбирается из 3 вариантов стихии случайно
+    const wordsSets = elDef.words;
+    const atkW = wordsSets[Math.floor(Math.random() * wordsSets.length)];
+    const sizeAtk = SIZE_ATK[beastSize] || 0; // v8.25: массивное тело бьёт больнее
+
+    const attacks = [
+      "<strong>" + atkW[0] + " (ближний бой 2 м):</strong> " + atkDice + " + " + fMod(modP + sizeAtk) + " физического урона.",
+      "<strong>" + atkW[1] + " (" + atkW[2] + "):</strong> " + atkDice + " стихийного урона + " + fMod(modN) + ", расход 5 Стихии."
+    ];
+
+    const abilitiesTextHtml = abilities.map(a => "• " + a).join("<br><br>");
+    const abilitiesTextRaw = attacks.concat(abilities).map(a => "• " + a.replace(/<\/?[^>]+(>|$)/g, "")).join("\n");
+
+    const resultRows = [
+      ["Название:", beastName],
+      ["Стихия:", selectedElement + " (" + fit.toLowerCase() + ")"],
+      ["Редкость:", rarity + " (очки уровня: " + rarityCoeff + ")"],
+      ["Уровень:", levelVal],
+      ["Размер:", beastSize + " (база стата " + beastBase + ")"],
+      ["Сила:", stats.P + " (" + fMod(modP) + ")"],
+      ["Ловкость:", stats.D + " (" + fMod(modD) + ")"],
+      ["Интеллект:", stats.I + " (" + fMod(modI) + ")"],
+      ["Стойкость:", stats.H + " (" + fMod(modH) + ")"],
+      ["Восприятие:", stats.S + " (" + fMod(modS) + ")"],
+      ["Живучесть:", stats.V + " (" + fMod(modV) + ")"],
+      ["Выносливость:", stats.E + " (" + fMod(modE) + ")"],
+      ["Стихия (8-й стат):", stats.N + " (" + fMod(modN) + ")"],
+      ["Хиты:", hp],
+      ["ПЗ:", pz],
+      ["Скорость:", speed + " м/с"],
+      ["Инициатива:", fMod(initMod)],
+      ["Способности:", abilitiesTextRaw]
+    ];
+
+    return {
+      beastName: beastName, selectedElement: selectedElement, nativeElement: nativeElement,
+      fit: fit, elDef: elDef, rarity: rarity, rarityCoeff: rarityCoeff, rarityPinned: rarityPinned,
+      beastSize: beastSize, beastBase: beastBase, stats: stats, speciesStat: speciesStat,
+      modP: modP, modD: modD, modI: modI, modH: modH, modS: modS, modV: modV, modE: modE, modN: modN,
+      hp: hp, pz: pz, speed: speed, spdBase: spdBase, initMod: initMod,
+      orPoints: orPoints, levelVal: levelVal, attacks: attacks,
+      abilities: abilities, abilitiesTextHtml: abilitiesTextHtml, abilitiesTextRaw: abilitiesTextRaw,
+      resultRows: resultRows, beastNotFound: beastNotFound
+    };
+  }
+
+  // ---------- РЕНДЕР КАРТОЧКИ (стиль «Бестиария Животных») ----------
+  function renderBeastCard(d) {
+    const fMod = function (m) { return m >= 0 ? "+" + m : String(m); };
+    const STAT_ORDER = [
+      ["P", "Сила"], ["D", "Ловкость"], ["I", "Интеллект"], ["H", "Стойкость"],
+      ["S", "Восприятие"], ["V", "Живучесть"], ["E", "Выносливость"], ["N", "Стихия"]
+    ];
+    let statCells = "";
+    for (const s of STAT_ORDER) {
+      const mod = d.stats[s[0]] !== undefined ? Math.floor((d.stats[s[0]] - 10) / 5) : 0;
+      const modTxt = (mod >= 0 ? "+" : "−") + Math.abs(mod);
+      statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + d.stats[s[0]] + '</div><div class="stat-mod">мод. ' + modTxt + '</div></div>';
+    }
+    const styleVars = "--rarity-color: " + d.elDef.col + "; --rarity-glow: " + d.elDef.glow +
+      "; --rarity-bg: " + d.elDef.bg + "; --rarity-text-color: " + d.elDef.text +
+      "; --card-bg-gradient: linear-gradient(135deg, #ffffff 75%, " + d.elDef.bg + " 100%);";
+    const rowsHtml = d.resultRows.map(function (r) {
+      return '<tr><td>' + r[0] + '</td><td>' + String(r[1]) + '</td></tr>';
+    }).join("");
+
+    return '' +
+      '<div class="zcard" style="' + styleVars + '">' +
+        '<div class="zhead">' +
+          '<div class="zname">' + d.beastName + '</div>' +
+          '<div class="zrare">Стихийный зверь · ' + d.rarity + '</div>' +
+        '</div>' +
+        '<div class="zsub">Стихия: ' + d.selectedElement + ' (' + String(d.fit).toLowerCase() + ') · Размер: ' + d.beastSize + ' (база ' + d.beastBase + ') · Уровень ' + d.levelVal + ' · Очки уровня ' + d.rarityCoeff + ' · Опыт (ОР): ' + d.orPoints + '</div>' +
+        '<div class="vitals">' +
+          '<div class="vital"><span class="v-label">Хиты</span><span class="v-val">' + d.hp + '</span></div>' +
+          '<div class="vital"><span class="v-label">ПЗ</span><span class="v-val">' + d.pz + '</span></div>' +
+          '<div class="vital"><span class="v-label">Скорость</span><span class="v-val">' + d.speed + ' м/с</span></div>' +
+          '<div class="vital"><span class="v-label">Инициатива</span><span class="v-val">' + fMod(d.initMod) + '</span></div>' +
+        '</div>' +
+        '<div class="statgrid">' + statCells + '</div>' +
+        '<div class="section-title">⚔ Атаки</div>' +
+        '<div class="abilities" contenteditable="true">' + d.attacks.map(function (a) { return "• " + a; }).join("<br>") + '</div>' +
+        '<div class="section-title">✨ Способности стихии</div>' +
+        '<div class="abilities" contenteditable="true">' + d.abilitiesTextHtml + '</div>' +
+        '<details class="raw-table"><summary>Таблица результатов (как в «Бестиарии Животных»)</summary><table>' + rowsHtml + '</table></details>' +
+      '</div>';
+  }
+
+  // ---------- UI ----------
+  if (typeof document !== "undefined" && document.getElementById) {
+    const elLevel = document.getElementById("bLvl");
+    const elElement = document.getElementById("bEl");
+    const elRarity = document.getElementById("bRar");
+    const elBeast = document.getElementById("bBeast");
+    const elCard = document.getElementById("beastCardSlot");
+    const elStatus = document.getElementById("beastStatus");
+    const btnGo = document.getElementById("btnBeastGo");
+    const btnReroll = document.getElementById("btnBeastReroll");
+    const btnPng = document.getElementById("btnBeastPng");
+
+    // выпадающий список стихий: Случайная + 24
+    if (elElement && typeof globalThis.BEAST_ELEMENTS_KEYS !== "undefined") {
+      globalThis.BEAST_ELEMENTS_KEYS.forEach(function (e) {
+        const o = document.createElement("option");
+        o.value = e; o.textContent = e;
+        elElement.appendChild(o);
+      });
+    }
+
+    function readForm() {
+      return {
+        level: elLevel.value,
+        rarity: elRarity.value,
+        element: elElement.value,
+        beast: elBeast.value
+      };
+    }
+
+    function generate() {
+      const d = rollBeastWeb(readForm());
+      elCard.innerHTML = renderBeastCard(d);
+      elCard.dataset.bname = "Зверь_" + d.beastName.replace(/["'«»]/g, "");
+      elStatus.textContent = d.beastNotFound
+        ? "Зверь «" + elBeast.value.trim() + "» не найден в «Видах Животных» — выпал случайный."
+        : "";
+      elCard.hidden = false;
+      btnPng.hidden = false;
+      elCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      return d;
+    }
+
+    btnGo.addEventListener("click", generate);
+    btnReroll.addEventListener("click", function () { elBeast.value = ""; generate(); });
+    elBeast.addEventListener("keydown", function (e) { if (e.key === "Enter") generate(); });
+
+    btnPng.addEventListener("click", function () {
+      if (typeof window.html2canvas === "undefined") {
+        elStatus.textContent = "Библиотека PNG ещё не загрузилась — проверь интернет и обнови страницу.";
+        return;
+      }
+      const cardEl = elCard.querySelector(".zcard");
+      if (!cardEl) return;
+      btnPng.disabled = true;
+      const old = btnPng.textContent;
+      btnPng.textContent = "Готовим PNG…";
+      window.html2canvas(cardEl, { backgroundColor: null, scale: 2 }).then(function (canvas) {
+        const link = document.createElement("a");
+        link.download = (elCard.dataset.bname || "зверь") + ".png";
+        link.href = canvas.toDataURL("image/png");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }).finally(function () {
+        btnPng.disabled = false;
+        btnPng.textContent = old;
+      });
+    });
+  }
+
+  globalThis.BEAST_ROLL_WEB = rollBeastWeb;
+  globalThis.BEAST_RENDER_CARD = renderBeastCard;
+})();
