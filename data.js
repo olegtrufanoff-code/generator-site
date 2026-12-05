@@ -163,6 +163,7 @@ function calcZombiePearlDP(levelVal, rarityMultiplier) {
   return levelVal * rarityMultiplier;
 }
 
+
 function zShuffleArr(arr) {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -205,6 +206,7 @@ function zSupportSeq(typeCode) {
 const ZOMBIE_STAT_MULT = { P: 1, D: 1, I: 0.2, H: 1, S: 1, V: 1, N: 1, E: 1.8 };
 
 // v8.59: русское склонение для строк умений — 1 пункт / 2 пункта / 5 пунктов
+
 function pluralRu(n, one, few, many) {
   const m10 = n % 10, m100 = n % 100;
   if (m10 === 1 && m100 !== 11) return one;
