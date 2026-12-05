@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Генератор зомби — Система Развития (v8.61)</title>
+<meta name="description" content="Веб-версия зомби-генератора v8.61: буквенный код, характеристики, способности, комбо-умения, Жемчуг Развития.">
+<style>
+  :root {
+    --bg: #121216;
+    --panel: #1b1b21;
+    --ink: #e8e8ee;
+    --muted: #9a9aa8;
+    --accent: #7fb069;
+    --accent2: #56c271;
+    --line: #2c2c35;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Segoe UI", "Noto Sans", Arial, sans-serif;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  header.site { text-align: center; margin-bottom: 20px; }
+  header.site h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: .5px; }
+  header.site h1 .rot { color: var(--accent2); }
+  header.site .sub { color: var(--muted); font-size: 14px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px; display: grid; gap: 14px; grid-template-columns: 1fr 1fr;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field.wide { grid-column: 1 / -1; }
+  .field label { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .field input, .field select {
+    background: #101015; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font-size: 16px; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent2); }
+  .hint { font-size: 12px; color: #77778a; }
+  .btns { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button.go {
+    flex: 1 1 200px; padding: 12px 18px; font-size: 17px; font-weight: 700;
+    color: #0e130e; background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none; border-radius: 12px; cursor: pointer;
+  }
+  button.go:hover { filter: brightness(1.08); }
+  button.ghost {
+    padding: 12px 16px; font-size: 15px; color: var(--ink);
+    background: #101015; border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
+  }
+  button.ghost:hover { border-color: var(--accent2); }
+  #status { color: #d9a441; font-size: 13px; min-height: 1em; }
+  #cardSlot { margin-top: 22px; }
+  #cardSlot[hidden] { display: none; }
+
+  /* ---------- Карточка зомби (стиль таблицы, v8.61) ---------- */
+  .zcard {
+    background: var(--card-bg-gradient);
+    color: #26262e;
+    border: 1px solid var(--rarity-color);
+    border-radius: 16px;
+    box-shadow: 0 10px 34px var(--rarity-glow);
+    padding: 20px 20px 16px;
+  }
+  .zhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .zname { font-size: 22px; font-weight: 800; color: var(--rarity-text-color); }
+  .zrare {
+    font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+    color: var(--rarity-text-color); background: var(--rarity-bg); border: 1px solid var(--rarity-color);
+  }
+  .zsub { color: var(--rarity-text-color); opacity: .85; font-size: 13px; margin-top: 2px; }
+  .chips { margin: 10px 0 4px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    display: inline-block; min-width: 26px; text-align: center; padding: 3px 8px;
+    border-radius: 8px; font-weight: 800; font-size: 14px;
+  }
+  .chip.lead { color: #fff; background: var(--rarity-color); }
+  .chip.supp { color: var(--rarity-text-color); background: var(--rarity-bg); border: 1px solid var(--rarity-color); }
+  .flavor { font-style: italic; color: #55555f; font-size: 13.5px; margin: 8px 0 12px; }
+  .vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
+  .vital {
+    background: var(--rarity-bg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px 10px; text-align: center; border-color: rgba(0,0,0,.08);
+  }
+  .v-label { display: block; font-size: 11px; color: #66666f; font-weight: 600; }
+  .v-val { font-size: 17px; font-weight: 800; color: var(--rarity-text-color); }
+  .statgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat {
+    background: #ffffff; border: 1px solid rgba(0,0,0,.08); border-radius: 10px;
+    padding: 8px 6px; text-align: center;
+  }
+  .stat-name { font-size: 11px; color: #66666f; font-weight: 600; }
+  .stat-val { font-size: 19px; font-weight: 800; color: #23232b; }
+  .stat-mod { font-size: 11px; color: #8a8a96; }
+  .immunity-line { font-size: 13px; color: #55555f; margin: 2px 0 10px; }
+  .mut-box {
+    background: var(--rarity-bg); border-left: 4px solid var(--rarity-color);
+    border-radius: 8px; padding: 10px 12px; font-size: 14px; margin: 10px 0;
+  }
+  .unique-box {
+    background: var(--rarity-bg); border: 1px solid var(--rarity-color);
+    border-radius: 12px; padding: 12px 14px; margin: 10px 0; font-size: 14px;
+    box-shadow: 0 4px 14px var(--rarity-glow);
+  }
+  .unique-box.empty { color: #77777f; border-style: dashed; box-shadow: none; }
+  .u-title { font-weight: 800; color: var(--rarity-text-color); margin-bottom: 4px; }
+  .u-text { color: #33333c; }
+  .section-title { font-weight: 800; color: var(--rarity-text-color); margin: 14px 0 6px; font-size: 15px; }
+  .abilities { font-size: 14px; }
+  .skills-line, .reward-line { font-size: 14px; margin-top: 10px; background: #ffffffcc; border: 1px solid rgba(0,0,0,.08); border-radius: 10px; padding: 8px 10px; }
+  .raw-table { margin-top: 12px; font-size: 13px; }
+  .raw-table summary { cursor: pointer; color: #66666f; }
+  .raw-table table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .raw-table td { border: 1px solid rgba(0,0,0,.1); padding: 5px 8px; vertical-align: top; }
+  .raw-table td:first-child { font-weight: 700; white-space: nowrap; color: var(--rarity-text-color); }
+  footer.site { margin-top: 30px; color: #77778a; font-size: 12.5px; text-align: center; }
+  footer.site a { color: var(--accent2); text-decoration: none; }
+  @media (max-width: 640px) {
+    .panel { grid-template-columns: 1fr; }
+    .vitals, .statgrid { grid-template-columns: repeat(2, 1fr); }
+    .zname { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="site">
+    <h1>Генератор <span class="rot">зомби</span> — Система Развития</h1>
+    <div class="sub">Базовый тип · буквенный код · логика v8.61 — один в один с таблицей</div>
+  </header>
+
+  <section class="panel">
+    <div class="field">
+      <label for="lvl">Уровень зомби</label>
+      <input id="lvl" type="number" min="1" max="100" value="15">
+    </div>
+    <div class="field">
+      <label for="rar">Редкость</label>
+      <select id="rar">
+        <option value="Случайная" selected>Случайная</option>
+        <option value="Обычный">Обычный</option>
+        <option value="Необычный">Необычный</option>
+        <option value="Редкий">Редкий</option>
+        <option value="Эпический">Эпический</option>
+        <option value="Легендарный">Легендарный</option>
+      </select>
+    </div>
+    <div class="field wide">
+      <label for="code">Буквенный код (пусто = случайный)</label>
+      <input id="code" type="text" placeholder="напр. DHp · заглавные — ведущие метки, строчные — поддержка" autocomplete="off" spellcheck="false">
+      <div class="hint">Заглавная буква: +10 к своей характеристике и её способность. Строчная: +5 и комбо с ведущей. Повторы складываются и усиливают комбо.</div>
+    </div>
+    <div class="btns">
+      <button class="go" id="btnGo">Сгенерировать</button>
+      <button class="ghost" id="btnReroll">Случайный код</button>
+      <button class="ghost" id="btnPng" hidden>⬇ Скачать PNG</button>
+      <span id="status"></span>
+    </div>
+  </section>
+
+  <div id="cardSlot" hidden></div>
+
+  <footer class="site">
+    Логика — монолит v8.61 (<a href="https://github.com/olegtrufanoff-code/sistema-razvitiya" target="_blank" rel="noopener">репозиторий проекта</a>) ·
+    базовый режим; некро-пути (Магический / Технологический / Генетический) добавим после экспорта данных из таблицы ·
+    <a href="https://github.com/olegtrufanoff-code/generator-site" target="_blank" rel="noopener">исходник сайта</a>
+  </footer>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="data.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
