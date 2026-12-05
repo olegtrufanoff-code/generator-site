@@ -1,5 +1,6 @@
-// test_site.js — Node-проверка веб-порта зомби-генератора v8.61.
-// Загружает data.js + logic.js + app.js одним скоупом и гоняет инварианты по правилам v8.61.
+// test_site.js — Node-проверка веб-порта «Системы Развития» (v9.0, монолит v8.62).
+// Загружает data.js + logic.js + app.js (зомби) и beast-data.js + beast-seeds.js +
+// beast.js + npc-names.js (звери и имена NPC) одним скоупом и гоняет инварианты.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -8,7 +9,11 @@ const dir = __dirname;
 const src =
   fs.readFileSync(path.join(dir, "data.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "logic.js"), "utf8") + "\n" +
-  fs.readFileSync(path.join(dir, "app.js"), "utf8");
+  fs.readFileSync(path.join(dir, "app.js"), "utf8") + "\n" +
+  fs.readFileSync(path.join(dir, "beast-data.js"), "utf8") + "\n" +
+  fs.readFileSync(path.join(dir, "beast-seeds.js"), "utf8") + "\n" +
+  fs.readFileSync(path.join(dir, "beast.js"), "utf8") + "\n" +
+  fs.readFileSync(path.join(dir, "npc-names.js"), "utf8");
 
 // app.js в браузере обращается к document — в Node его нет, UI-блок пропустится.
 (0, eval)(src.replace(/"use strict";/, ""));
@@ -58,7 +63,7 @@ for (let iter = 0; iter < 400; iter++) {
   check(d.hp === d.stats.V + d.levelVal, "hp: " + d.zombieName + " hp=" + d.hp + " V=" + d.stats.V + " lvl=" + d.levelVal);
   check(d.pz === 18 + getMod(d.stats.H), "pz");
   check(d.speed === 5 + getMod(d.stats.D), "speed");
-  check(d.initiative === "1d10 + " + (getMod(d.stats.S) + getMod(d.stats.I)), "initiative");
+  check(d.initiative === "1d10 + " + Math.max(getMod(d.stats.D), getMod(d.stats.I), getMod(d.stats.S)), "initiative");
 
   // 3) Статы > 0, кратность множителя применена (I не может быть большим)
   for (const l of LETTERS) check(d.stats[l] > 0, "stat>0 " + l + " " + d.typeCode);
@@ -84,6 +89,7 @@ for (let iter = 0; iter < 400; iter++) {
 
   // 7) Навыки: Драка только при заглавной P/D и всегда +5
   const brawlAllowed = d.skills.some(s => s.name === "Драка");
+  const mustBrawl = (d.typeCode.includes("P") || d.typeCode.includes("D")) && useManual || (!useManual && (d.typeCode.includes("P") || d.typeCode.includes("D")));
   if (d.typeCode.includes("P") || d.typeCode.includes("D")) {
     check(brawlAllowed, "brawl present for P/D: " + d.typeCode);
     const brawl = d.skills.find(s => s.name === "Драка");
@@ -144,6 +150,144 @@ for (const p of PAIRS) {
   check(html.indexOf("chip") !== -1, "card chips");
 }
 
-console.log("Проверено генераций: " + count);
+// ── Инварианты генератора животных (beastRollOne, монолит v8.62) ──
+const rollBeast = globalThis.BEAST_ROLL_WEB;
+if (typeof rollBeast !== "function") { console.error("FAIL: BEAST_ROLL_WEB не найден"); process.exit(1); }
+
+const SIZE_PZ_T = { "мелкий": -3, "средний": 0, "крупный": 3, "исполинский": 6 };
+const FITS = ["Родная", "Созвучная", "Нейтральная", "Конфликтная"];
+const RARS_BEAST = ["Обычный", "Необычный", "Редкий", "Эпический", "Легендарный"];
+const RAR_MULT_BEAST = { "Обычный": 1, "Необычный": 1.5, "Редкий": 2.5, "Эпический": 5, "Легендарный": 7.5 };
+const BEAST_LEVELS = [0, 1, 5, 15, 25, 50, 100];
+const BEAST_RARS = ["Случайная", "Обычный", "Необычный", "Редкий", "Эпический", "Легендарный"];
+const BEAST_ELS = ["Случайная", "Огонь", "Вода", "Тьма", "Разум", "Молния"];
+const BEAST_NAMES = ["", "Волк", "Медведь", "Дракон", "Зомби-пёс", "Мышь", "Кракен", "выдра", "Ворон", "Белый медведь"];
+
+const expectedFit = function (el, native) {
+  if (el === native) return "Родная";
+  if ((globalThis.BEAST_RESONANT[native] || []).indexOf(el) !== -1) return "Созвучная";
+  if ((globalThis.BEAST_CONFLICTS[native] || []).indexOf(el) !== -1) return "Конфликтная";
+  return "Нейтральная";
+};
+
+let beastCount = 0;
+for (let iter = 0; iter < 280; iter++) {
+  const level = BEAST_LEVELS[iter % BEAST_LEVELS.length];
+  const rarity = BEAST_RARS[iter % BEAST_RARS.length];
+  const element = BEAST_ELS[iter % BEAST_ELS.length];
+  const beast = BEAST_NAMES[iter % BEAST_NAMES.length];
+  const d = rollBeast({ level: level, rarity: rarity, element: element, beast: beast });
+  beastCount++;
+
+  // 1) vitals
+  check(d.initMod === Math.max(d.modD, d.modI, d.modS), "beast initiative (max D/I/S): " + d.beastName);
+  check(d.hp === Math.max(1, d.stats.V + d.levelVal), "beast hp: " + d.beastName);
+  check(d.pz === Math.max(1, 18 + d.modH + (SIZE_PZ_T[d.beastSize] || 0)), "beast pz: " + d.beastName);
+  check(d.speed === Math.max(1, d.spdBase + d.modD), "beast speed: " + d.beastName);
+  check(d.speed >= 1, "beast speed>=1");
+
+  // 2) статы: монолит не клампит (мелочь со статом 1 может упасть в 0 разбросом ±1),
+  //    потолка нет — легендарный исполин 100 ур. даёт 300+
+  for (const k of ["P", "D", "I", "H", "S", "V", "E", "N"]) {
+    check(d.stats[k] >= 0, "beast stat>=0 " + k + " " + d.beastName);
+    check(d.stats[k] <= 500, "beast stat<=500 " + k + " " + d.beastName);
+  }
+
+  // 3) редкость и пригодность
+  check(RARS_BEAST.indexOf(d.rarity) !== -1, "beast rarity name: " + d.rarity);
+  if (rarity !== "Случайная") check(d.rarity === rarity && d.rarityPinned === true, "beast rarity pinned: " + rarity + " -> " + d.rarity);
+  check(FITS.indexOf(d.fit) !== -1, "beast fit: " + d.fit);
+  check(d.fit === expectedFit(d.selectedElement, d.nativeElement), "beast fit map: " + d.selectedElement + "/" + d.nativeElement + " -> " + d.fit);
+  if (element !== "Случайная") check(d.selectedElement === element, "beast element pinned: " + element + " -> " + d.selectedElement);
+
+  // 4) ОР и способности
+  if (rarity !== "Случайная") {
+    const wantOr = Math.max(1, Math.round(d.levelVal * RAR_MULT_BEAST[rarity]));
+    check(d.orPoints === wantOr, "beast ОР: " + d.beastName + " " + d.orPoints + " vs " + wantOr);
+  }
+  const wantAb = 2 + ((d.rarity === "Редкий" || d.rarity === "Эпический" || d.rarity === "Легендарный") ? 1 : 0)
+                   + ((d.rarity === "Эпический" || d.rarity === "Легендарный") ? 1 : 0);
+  check(d.abilities.length === wantAb, "beast abilities count: " + d.rarity + " -> " + d.abilities.length);
+  const uniqAb = new Set(d.abilities).size;
+  check(uniqAb === d.abilities.length, "beast abilities unique: " + uniqAb + " vs " + d.abilities.length);
+  check(d.attacks.length === 2, "beast attacks: " + d.beastName);
+  check(d.abilitiesTextRaw.length > 0, "beast abilities raw");
+
+  // 5) статы видов из базы (уровень 1, разброс ±1).
+  //    «Зомби-пёс» — не вид из сида: верен путь «не найден → случайный»
+  //    (в таблице хозяин добавляет свои виды — их статы ловит матчинг по словам,
+  //    здесь проверяем его на сидовых видах: Ворон → строка «Ворона (ворон)»).
+  if (d.levelVal === 1 && beast === "Медведь") {
+    check(d.spdBase === 12, "bear spdBase 12: " + d.spdBase);
+    check(Math.abs(d.stats.P - 40) <= 1, "bear P 40±1: " + d.stats.P);
+    check(Math.abs(d.stats.S - 50) <= 1, "bear S 50±1: " + d.stats.S);
+    check(Math.abs(d.stats.V - 40) <= 1, "bear V 40±1: " + d.stats.V);
+    check(d.beastSize === "крупный", "bear size крупный: " + d.beastSize);
+  }
+  if (d.levelVal === 1 && beast === "Ворон") {
+    check(d.spdBase === 12, "raven spdBase 12 (Ворона, матчинг по словам): " + d.spdBase);
+    check(Math.abs(d.stats.I - 12) <= 1, "raven I 12±1: " + d.stats.I);
+  }
+  if (d.levelVal === 1 && beast === "Белый медведь") {
+    check(d.spdBase === 9, "polar bear spdBase 9: " + d.spdBase);
+    check(Math.abs(d.stats.P - 50) <= 1, "polar bear P 50±1: " + d.stats.P);
+    check(d.beastSize === "исполинский", "polar bear size: " + d.beastSize);
+  }
+  if (d.levelVal === 1 && beast === "Мышь") {
+    check(d.spdBase === 4, "mouse spdBase 4: " + d.spdBase);
+  }
+  if (beast === "Зомби-пёс") {
+    check(d.beastNotFound === true, "beast not-found flag: " + d.beastName);
+  }
+  if (d.levelVal === 0) {
+    check(d.orPoints >= 1, "beast lvl0 ОР min 1");
+  }
+}
+
+// 6) прилагательное чужой стихии: «выдра» + Лёд (ж) -> «Ледяная выдра»
+{
+  const d = rollBeast({ level: 10, rarity: "Обычный", element: "Лёд", beast: "выдра" });
+  check(d.beastName === "Ледяная выдра", "beast female adj: " + d.beastName);
+  const d2 = rollBeast({ level: 10, rarity: "Обычный", element: "Огонь", beast: "волк" });
+  check(d2.beastName === "Огненный волк", "beast male adj: " + d2.beastName);
+  const d3 = rollBeast({ level: 10, rarity: "Обычный", element: "Тьма", beast: "волк" });
+  check(d3.beastName === "Волк", "beast native keeps name: " + d3.beastName);
+}
+
+// 7) карточка зверя рендерится
+{
+  const d = rollBeast({ level: 25, rarity: "Эпический", element: "Магма", beast: "Дракон" });
+  const html = globalThis.BEAST_RENDER_CARD(d);
+  check(html.indexOf("zcard") !== -1, "beast card html");
+  check(html.indexOf("Стихийный зверь") !== -1, "beast card badge");
+  check(html.indexOf("Способности стихии") !== -1, "beast card abilities");
+  check(html.indexOf("Бестиарии Животных") !== -1, "beast card table");
+}
+
+// ── Инварианты имён NPC (generateNPCName, монолит v8.62) ──
+const rollName = globalThis.NPC_ROLL_NAME;
+if (typeof rollName !== "function") { console.error("FAIL: NPC_ROLL_NAME не найден"); process.exit(1); }
+const TECH_CALLS = ["Вектор", "Омега", "Спектр", "Нексус", "Аргус", "Циркон", "Фантом", "Реле", "Кобальт", "Дельта", "Гермес", "Ирис", "Сапфир", "Титан"];
+const GEN_FIRSTS = ["Клык", "Грыж", "Храп", "Шип", "Мох", "Уррха", "Скрежет", "Плющ", "Гнил", "Роух", "Вьюн", "Цветь", "Игла", "Слизень"];
+const HUMAN_FIRSTS = ["Морвен", "Азра", "Ксандер", "Лиара", "Тобиас", "Селена", "Каэль", "Дамира", "Дориан", "Эстер", "Роуэн", "Вивиан", "Кассий", "Ниара", "Альден", "Мейра"];
+
+let nameCount = 0;
+for (let iter = 0; iter < 90; iter++) {
+  const level = [1, 9, 10, 25, 50, 100][iter % 6];
+  const t = rollName("Технологический", level); nameCount++;
+  const m = t.match(/^«([^«»-]+)-(\d{2})» Mk\.(\d{1,2})$/);
+  check(!!m && TECH_CALLS.indexOf(m[1]) !== -1, "npc tech name: " + t);
+  check(!!m && Number(m[3]) === Math.max(1, Math.min(10, Math.ceil(level / 10))), "npc tech Mk: " + t + " lvl " + level);
+
+  const g = rollName("Генетический", level); nameCount++;
+  const gp = g.split(" ");
+  check(gp.length === 2 && GEN_FIRSTS.indexOf(gp[1]) !== -1, "npc genetic name: " + g);
+
+  const h = rollName("Магический", level); nameCount++;
+  const hp2 = h.split(" из ");
+  check(hp2.length === 2 && HUMAN_FIRSTS.indexOf(hp2[0]) !== -1 && hp2[1].length > 0, "npc human name: " + h);
+}
+
+console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount);
 if (failures > 0) { console.error("ПРОВАЛЕНО проверок: " + failures); process.exit(1); }
 console.log("ВСЕ ПРОВЕРКИ ЗЕЛЁНЫЕ");
