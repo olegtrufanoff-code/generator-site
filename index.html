@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Система Развития — Портал генераторов (v9.0, монолит v8.62)</title>
-<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), имена NPC. Вкладки — как листы таблицы.">
+<title>Система Развития — Портал генераторов (v9.1, монолит v8.62)</title>
+<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), предметы (951 база «Справочника» + расширения), имена NPC. Вкладки — как листы таблицы.">
 <style>
   :root {
     --bg: #121216;
@@ -97,6 +97,26 @@
   .raw-table table { width: 100%; border-collapse: collapse; margin-top: 8px; }
   .raw-table td { border: 1px solid rgba(0,0,0,.1); padding: 5px 8px; vertical-align: top; }
   .raw-table td:first-child { font-weight: 700; white-space: nowrap; color: var(--rarity-text-color); }
+
+  /* ---------- Карточка предмета (.icard v7.7 на классах сайта) ---------- */
+  .ic-rar {
+    display: inline-block; background: var(--rarity-bg); color: var(--rarity-text-color);
+    border: 1px solid var(--rarity-color); padding: 3px 8px; font-size: 11px; font-weight: 800;
+    border-radius: 4px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px;
+  }
+  .ic-level { font-size: 12px; font-weight: 600; color: #8a8a96; margin: 2px 0 4px; }
+  .ic-div { height: 1px; background: rgba(0,0,0,.08); margin: 12px 0; }
+  .ic-desc { font-style: italic; color: #5e5e6e; font-size: 14px; margin-bottom: 12px; line-height: 1.4; }
+  .ic-combat { font-size: 15px; font-weight: 700; color: #b58900; margin: 6px 0; }
+  .ic-stats { font-size: 12.5px; color: #5e5e6e; margin: 2px 0 8px; line-height: 1.35; font-weight: normal; }
+  .ic-char { font-size: 14px; color: #121214; margin-top: 8px; font-weight: 600; }
+  .ic-png {
+    margin-top: 14px; background: var(--rarity-bg); color: var(--rarity-text-color);
+    border: 1px solid var(--rarity-color); border-radius: 8px; padding: 8px 12px;
+    font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  .ic-png:hover { background: var(--rarity-color); color: #ffffff; }
+  .ic-png:disabled { opacity: .6; cursor: wait; }
 
   /* ---------- Инфо-блоки (структура листов) ---------- */
   .info-card {
@@ -290,19 +310,61 @@
 
   <!-- ================= ВКЛАДКА: ПРЕДМЕТЫ ================= -->
   <section class="tabpage" id="page-items">
-    <p class="tab-note">Генератор предметов (v7.7) · <span class="badge soon">данные в коде — перенос следующим шагом</span></p>
-    <div class="info-card" style="margin-top:0">
-      <h2>Как работает в таблице</h2>
-      <p>Основа предмета берётся из «Справочника» (или встроенного пула), редкость — по уровню или случайно, БД на 60 предметов строится из кода, карточка предмета — с кнопкой PNG. Встроенный пул гарантирует заполнение любого места экипировки NPC.</p>
-      <ul class="menu-list">
-        <li>Сгенерировать предмет</li>
-        <li>🎒 Сгенерировать предметы (v7.1)</li>
-        <li>🃏 Показать карточку предмета</li>
-        <li>🔧 Пересобрать БД (60 шт., 5 редкостей)</li>
-        <li>🩺 Диагностика</li>
-        <li>🧪 Тест генератора (200 шт.)</li>
-        <li>🛠 Панель: создать/проверить</li>
-      </ul>
+    <p class="tab-note">Генератор предметов (v8.62 · 951 предмет: «Справочник» + расширения 146 и 150) · <span class="badge ok">✅ перенесён</span></p>
+    <div class="panel">
+      <div class="field">
+        <label for="iRar">Редкость</label>
+        <select id="iRar">
+          <option value="Случайная" selected>Случайная (45/25/15/10/5)</option>
+          <option>Обычная</option>
+          <option>Необычная</option>
+          <option>Редкая</option>
+          <option>Эпическая</option>
+          <option>Легендарная</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="iCount">Сколько (1–50)</label>
+        <input id="iCount" type="number" min="1" max="50" value="10">
+      </div>
+      <div class="field">
+        <label for="iPath">Путь</label>
+        <select id="iPath">
+          <option value="" selected>Случайный</option>
+          <option>Магический</option>
+          <option>Технологический</option>
+          <option>Генетический</option>
+          <option>Универсальный</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="iType">Тип</label>
+        <select id="iType">
+          <option value="" selected>Случайный</option>
+          <option>Оружие</option>
+          <option>Броня</option>
+          <option>Аксессуар</option>
+          <option>Расходник</option>
+          <option>Артефакт</option>
+        </select>
+      </div>
+      <div class="field wide">
+        <label for="iSlot">Слот</label>
+        <select id="iSlot">
+          <option value="" selected>Случайный</option>
+        </select>
+        <div class="hint">Слоты подгружаются из «Справочника» (Голова, Серьги, Набедренники, Кисти…). Понимает и NPC-названия: «Головной убор», «Кольца», «Обувь», «очки/линзы».</div>
+      </div>
+      <div class="btns">
+        <button class="go" id="btnItemsGo">Сгенерировать предметы</button>
+        <button class="ghost" id="btnItemsPng" hidden>⬇ Скачать PNG</button>
+        <span class="status" id="itemsStatus"></span>
+      </div>
+    </div>
+    <div class="card-slot" id="itemsCardSlot" hidden></div>
+    <div class="info-card">
+      <h2>Как работает (ядро v7.7→v8.43, дословно)</h2>
+      <p>Основа предмета берётся из «Справочника» — здесь это 951 предмет: база (655) плюс два расширения (146 + 150, со слотами «Серьги» и «Набедренники»). Редкость — случайно по весам 45/25/15/10/5 или зафиксированная; у предмета редкости выше Обычной появляется префикс по Пути и Тиру, согласованный с родом («Очищающая», «Тактический», «Ледяные»…). Оружие даёт только урон: кости к6/к10 + бонус редкости +0…+6, статы по 250 каноническим профилям (дальность, магазин, перезарядка, пробитие), у фокусов — заряды Духа 10/15/25/50/75, у огнестрела — восстановление магазина в день. Броня держит ПЗ по типу, аксессуары и артефакты дают случайные характеристики в диапазоне редкости (без Харизмы и Мудрости — v8.19), у расходника всегда есть эффект по имени и «Механике» («Стимулятор силы» восстанавливает Силу, свиток — настоящее заклинание по названию). «Стимулятор восприятия» вырезан из пула (v8.40). Уровень предмета всегда 1 — повышение только за ОР (гл. 9.6).</p>
     </div>
     <div class="info-card">
       <h2>Лист «Сундук» (предметы) — колонки</h2>
@@ -430,6 +492,15 @@
 <script src="app.js"></script>
 <script src="beast.js"></script>
 <script src="npc-names.js"></script>
+<script src="items-seeds.js"></script>
+<script src="items-seeds2.js"></script>
+<script src="items-seeds3.js"></script>
+<script src="items-seeds4.js"></script>
+<script src="items-seeds5.js"></script>
+<script src="items-core.js"></script>
+<script src="items-core2.js"></script>
+<script src="items-core3.js"></script>
+<script src="items.js"></script>
 <script>
   // Переключение вкладок-листов + хэш в адресе (#zombie, #beast, ...)
   (function () {
