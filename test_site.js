@@ -1,11 +1,14 @@
-// test_site.js — Node-проверка веб-порта «Системы Развития» (v9.0, монолит v8.62).
-// Загружает data.js + logic.js + app.js (зомби) и beast-data.js + beast-seeds.js +
-// beast.js + npc-names.js (звери и имена NPC) одним скоупом и гоняет инварианты.
+// test_site.js — Node-проверка веб-порта «Системы Развития» (v9.1, монолит v8.62).
+// Загружает data.js + logic.js + app.js (зомби), beast-data.js + beast-seeds.js +
+// beast.js + npc-names.js (звери и имена NPC) и items-seeds*.js + items-core*.js +
+// items.js (предметы) одним скоупом и гоняет инварианты.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 
 const dir = __dirname;
+const itemsFiles = ["items-seeds.js", "items-seeds2.js", "items-seeds3.js", "items-seeds4.js",
+  "items-seeds5.js", "items-core.js", "items-core2.js", "items-core3.js", "items.js"];
 const src =
   fs.readFileSync(path.join(dir, "data.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "logic.js"), "utf8") + "\n" +
@@ -13,7 +16,8 @@ const src =
   fs.readFileSync(path.join(dir, "beast-data.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "beast-seeds.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "beast.js"), "utf8") + "\n" +
-  fs.readFileSync(path.join(dir, "npc-names.js"), "utf8");
+  fs.readFileSync(path.join(dir, "npc-names.js"), "utf8") + "\n" +
+  itemsFiles.map(function (f) { return fs.readFileSync(path.join(dir, f), "utf8"); }).join("\n");
 
 // app.js в браузере обращается к document — в Node его нет, UI-блок пропустится.
 (0, eval)(src.replace(/"use strict";/, ""));
@@ -288,6 +292,134 @@ for (let iter = 0; iter < 90; iter++) {
   check(hp2.length === 2 && HUMAN_FIRSTS.indexOf(hp2[0]) !== -1 && hp2[1].length > 0, "npc human name: " + h);
 }
 
-console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount);
+// ── Инварианты генератора предметов (scBuildFromRow, монолит v8.62) ──
+const rollItems = globalThis.ITEMS_ROLL_WEB;
+if (typeof rollItems !== "function") { console.error("FAIL: ITEMS_ROLL_WEB не найден"); process.exit(1); }
+
+// Сиды распарсились: 950+ предметов (951 минус «Стимулятор восприятия», v8.40) и 195 префиксов
+const scData = globalThis.scLoad(true);
+check(scData.items.length >= 950 && scData.items.length <= 951, "seed items count: " + scData.items.length);
+check(scData.prefixes.length === 195, "seed prefixes count: " + scData.prefixes.length);
+check(scData.items.every(function (r) { return !/стимулятор\s*восприят/i.test(r.name); }), "v8.40 forbidden filtered");
+
+const ITEM_RARS = ["Обычная", "Необычная", "Редкая", "Эпическая", "Легендарная"];
+const ITEM_RAR_RANGE = { "Обычная": [1, 10], "Необычная": [11, 15], "Редкая": [16, 25], "Эпическая": [26, 50], "Легендарная": [51, 75] };
+const BAD_DICE = /[dдкk]\s*(3|4|8|12)\b/i;
+
+// формы префиксов по тирам — для проверки тира префикса
+const tierForms = { 1: {}, 2: {}, 3: {} };
+String(globalThis.ITEM_PREFIX_SEED || "").split("\n").forEach(function (l) {
+  const c = l.split("|");
+  if (!c[0] || !c[2]) return;
+  const tier = Math.max(1, Math.min(3, Math.round(Number(c[1])) || 1));
+  ["м", "ж", "с", "мн"].forEach(function (g) { if (c[2 + ["м", "ж", "с", "мн"].indexOf(g)]) tierForms[tier][c[2 + ["м", "ж", "с", "мн"].indexOf(g)]] = 1; });
+});
+const tierOfRar = { "Необычная": 2, "Редкая": 2, "Эпическая": 3, "Легендарная": 3 };
+
+let itemCount = 0;
+for (let iter = 0; iter < 400; iter++) {
+  const forced = ITEM_RARS[iter % ITEM_RARS.length];
+  const forcedIdx = ITEM_RARS.indexOf(forced);
+  const d = rollItems({ rarity: forced, count: 1 });
+  const it = d.items[0];
+  itemCount++;
+  check(!!it, "item produced #" + iter);
+  if (!it) continue;
+
+  // v7.16: редкость ПОДНИМАЕТСЯ до minRar профиля («Гравированная серьга» ловит
+  // «грави» → Гравипушка minRar=2; в таблице монолит ведёт себя так же).
+  // Профиль ищем по полному имени и по имени без первого слова (префикса).
+  let profRow = null;
+  const words = it.name.split(/\s+/);
+  for (let cut = 0; cut <= Math.min(1, words.length - 1); cut++) {
+    const p = globalThis.itWeaponProfile(words.slice(cut).join(" "));
+    if (p && p.minRar) { profRow = p; break; }
+  }
+  const expIdx = profRow ? Math.max(forcedIdx, profRow.minRar) : forcedIdx;
+  const expRar = ITEM_RARS[expIdx];
+  check(it.rarity === expRar, "item rarity (с учётом minRar): " + it.rarity + " vs " + expRar + " («" + it.name + "»)");
+  check(it.level === 1, "item level always 1");
+  check(!BAD_DICE.test(it.dmg || ""), "rule 4 dice only d6/d10: " + it.dmg);
+  check(!/стимулятор\s*восприят/i.test(it.name), "forbidden name leaked: " + it.name);
+
+  const tLow = String(it.type || "").toLowerCase();
+  if (tLow.indexOf("оруж") !== -1) {
+    // ПРАВИЛО 1: оружие — только урон
+    check((it.bonuses || []).length === 0, "weapon has bonuses: " + it.name);
+    check(!it.pz, "weapon has ПЗ: " + it.name);
+    check(/^1d(6|10)([+-]\d+)?( • .+)?$/.test(it.dmg || ""), "weapon dmg format: " + it.dmg + " («" + it.name + "»)");
+  } else if (tLow.indexOf("брон") !== -1) {
+    check((it.pz || 0) >= 2 || (it.bonuses || []).length > 0, "armor pz/bonuses: " + it.name + " pz=" + it.pz);
+    const sum = (it.bonuses || []).reduce(function (a, b) { return a + b.v; }, 0);
+    const rg = ITEM_RAR_RANGE[it.rarity];
+    check(sum >= rg[0] && sum <= rg[1], "armor bonus sum " + sum + " in [" + rg[0] + "," + rg[1] + "]: " + it.name);
+  } else if (tLow.indexOf("аксессуар") !== -1 || tLow.indexOf("артефакт") !== -1) {
+    const sum = (it.bonuses || []).reduce(function (a, b) { return a + b.v; }, 0);
+    const rg = ITEM_RAR_RANGE[it.rarity];
+    check(sum >= rg[0] && sum <= rg[1], "accessory bonus sum " + sum + " in [" + rg[0] + "," + rg[1] + "]: " + it.name);
+    check((it.bonuses || []).every(function (b) { return ["Сила", "Ловкость", "Выносливость", "Живучесть", "Стойкость", "Интеллект", "Восприятие"].indexOf(b.stat) !== -1; }),
+      "bonus stats from pool (без Харизмы/Мудрости): " + it.name);
+  } else if (tLow.indexOf("расходник") !== -1) {
+    // v8.29: расходник ОБЯЗАН иметь эффект
+    check(String(it.eff || "").length > 0, "consumable eff: " + it.name);
+  }
+
+  // тир префикса: у Необычной+ префикс есть и принадлежит тиру ФАКТИЧЕСКОЙ редкости
+  if (tierOfRar[it.rarity]) {
+    const firstWord = it.name.split(/\s+/)[0];
+    check(Object.prototype.hasOwnProperty.call(tierForms[tierOfRar[it.rarity]], firstWord),
+      "prefix tier " + tierOfRar[it.rarity] + ": «" + firstWord + "» в «" + it.name + "» (" + forced + " → " + it.rarity + ")");
+  }
+  // слот показан «как на бланке» (v7.9): Пальцы → Кольца
+  check(it.slot !== "Пальцы (Палец)" && it.slot !== "Пальцы", "slot displayed: " + it.slot);
+}
+
+// Партия 30 шт. без дублей имён + источник
+{
+  const d = rollItems({ count: 30 });
+  const names = d.items.map(function (x) { return x.name; });
+  check(new Set(names).size === 30, "batch of 30 unique names: " + new Set(names).size);
+  check(d.srcLabel.indexOf("950") !== -1 || d.srcLabel.indexOf("951") !== -1, "src label: " + d.srcLabel);
+  check(d.items.every(function (x) { return !!x.name; }), "batch names non-empty");
+}
+
+// Фильтры: тип / путь / слот
+{
+  const d1 = rollItems({ type: "Оружие", count: 15 });
+  check(d1.items.every(function (x) { return x.type === "Оружие"; }), "type filter: Оружие");
+  check(d1.items.every(function (x) { return (x.dmg || "").length > 0; }), "type filter weapons have dmg");
+  const d2 = rollItems({ path: "Технологический", count: 15 });
+  check(d2.items.every(function (x) { return x.path === "Технологический"; }), "path filter: Технологический");
+  const d3 = rollItems({ slot: "Серьги", count: 10 });
+  check(d3.items.every(function (x) { return x.slot === "Серьги"; }), "slot filter: Серьги (расширение 150)");
+  const d4 = rollItems({ slot: "набедренники", count: 10 });
+  check(d4.items.every(function (x) { return x.slot === "Набедренники"; }), "slot synonyms: набедренники");
+}
+
+// v7.9: пустой пул (Псионический в «Справочнике» нет) → синтез заготовок, не отказ
+{
+  const d = rollItems({ path: "Псионический", count: 5 });
+  check(d.synthNote.length > 0, "synth note present");
+  check(d.items.length === 5 && d.items.every(function (x) { return !!x.name && !!x.type; }), "synth items generated");
+  const d2 = rollItems({ path: "Магический", type: "Броня", slot: "Тело", count: 3 });
+  check(d2.items.every(function (x) { return x.type === "Броня" && x.path === "Магический"; }), "combo filter works");
+}
+
+// Карточка предмета: ключевые блоки + PNG-кнопка
+{
+  const d = rollItems({ rarity: "Легендарная", type: "Оружие", count: 1 });
+  const html = globalThis.ITEMS_RENDER_CARD(d.items[0]);
+  check(html.indexOf("ic-rar") !== -1, "card rarity pill");
+  check(html.indexOf("zname") !== -1, "card name");
+  check(html.indexOf("Урон:") !== -1, "card dmg line");
+  check(html.indexOf("Уровень 1") !== -1, "card level");
+  check(html.indexOf("ic-png") !== -1, "card png button");
+  check(html.indexOf("--rarity-color:#e65100") !== -1, "legendary colors");
+  const d2 = rollItems({ rarity: "Эпическая", type: "Аксессуар", count: 1 });
+  const html2 = globalThis.ITEMS_RENDER_CARD(d2.items[0]);
+  check(html2.indexOf("Даёт ") !== -1 && html2.indexOf("ic-char") !== -1, "card bonuses line");
+}
+
+console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount);
 if (failures > 0) { console.error("ПРОВАЛЕНО проверок: " + failures); process.exit(1); }
 console.log("ВСЕ ПРОВЕРКИ ЗЕЛЁНЫЕ");
