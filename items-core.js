@@ -659,3 +659,4 @@ function _elementalDmgType(name) {
   }
   return "";
 }
+

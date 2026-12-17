@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Система Развития — Портал генераторов (v9.1, монолит v8.62)</title>
-<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), предметы (951 база «Справочника» + расширения), имена NPC. Вкладки — как листы таблицы.">
+<title>Система Развития — Портал генераторов (v9.2, монолит v8.62)</title>
+<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), предметы (951 база «Справочника» + расширения), полный генератор NPC и артефакты (2528 способностей с листов «Умения»/«Технологии»/«ДНК»). Вкладки — как листы таблицы.">
 <style>
   :root {
     --bg: #121216;
@@ -147,6 +147,55 @@
     padding: 9px 12px; margin-top: 8px; font-size: 15px;
   }
 
+  /* ---------- Карточка NPC и артефакта (ядро v8.62) ---------- */
+  .npccard, .artcard { border-top: 3px solid var(--accent, #7b1fa2); }
+  .npccard .npc-stats {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 6px; margin: 10px 0;
+  }
+  .npccard .npc-stat {
+    background: rgba(0,0,0,.045); border: 1px solid rgba(0,0,0,.12); border-radius: 8px;
+    padding: 6px 8px; font-size: 13px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .npccard .npc-stat .st-n { color: #66666f; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; }
+  .npccard .npc-stat .st-v { font-size: 15px; font-weight: 700; color: #23232b; }
+  .npccard .npc-stat .st-v b { color: var(--accent, #7b1fa2); }
+  .npccard .stat-break { color: #8a8a96; font-size: 11px; }
+  .npccard .stat-bonus { color: #b58900; }
+  .npccard .npc-skills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .npccard .skill-pill {
+    background: #f2f2f6; border: 1px solid rgba(0,0,0,.12); border-radius: 999px;
+    padding: 4px 10px; font-size: 13px; color: #26262e;
+  }
+  .npccard .skill-pill b { color: #b58900; }
+  .npccard .skill-pill i { color: #8a8a96; font-style: normal; font-size: 11px; }
+  .npccard .npc-ab, .artcard .ic-ab {
+    background: rgba(0,0,0,.035); border: 1px solid rgba(0,0,0,.12); border-radius: 8px;
+    padding: 8px 10px; margin: 6px 0; font-size: 13px; line-height: 1.45; color: #26262e;
+  }
+  .npccard .npc-ab.empty, .npc-ab.thr-ab { color: #66666f; }
+  .npccard .npc-ab.class-ab { border-left: 3px solid #e6b84c; }
+  .npccard .npc-ab.thr-ab { border-left: 3px solid #0288d1; }
+  .npccard .npc-ab-title, .artcard .ic-ab-title {
+    margin-top: 10px; font-weight: 700; font-size: 14px; color: var(--accent-text, #4a148c);
+  }
+  .ab-det { color: #8a8a96; font-size: 12px; }
+  .ab-exp { color: #66666f; }
+  .ab-lock { color: #b58900; font-size: 12px; }
+  .ab-man { color: #1565c0; font-size: 12px; }
+  .eq-detail { color: #8a8a96; font-size: 12px; }
+  .artcard .ic-ab .ic-ab-rar { opacity: .65; }
+  .artcard .ic-meta {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 6px; margin: 8px 0;
+  }
+  .artcard .ic-meta div {
+    background: rgba(0,0,0,.045); border: 1px solid rgba(0,0,0,.12); border-radius: 8px;
+    padding: 6px 8px; font-size: 12px; color: #26262e;
+  }
+  .artcard .ic-meta span { display: block; color: #66666f; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 2px; }
+  .npccard .npc-ab b, .artcard .ic-ab b { color: #121214; }
+
   /* ---------- Вкладки-«листы» (как в таблице) ---------- */
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; height: var(--tabbar-h);
@@ -265,7 +314,7 @@
 
   <!-- ================= ВКЛАДКА: NPC ================= -->
   <section class="tabpage" id="page-npc">
-    <p class="tab-note">Генератор NPC · <span class="badge ok">имена — работают</span> <span class="badge need">полный генератор — нужен экспорт листов</span></p>
+    <p class="tab-note">Генератор NPC (v8.62 · 2528 способностей с листов «Умения»/«Технологии»/«ДНК» + реестр классов) · <span class="badge ok">✅ полный генератор перенесён</span> <span class="badge ok">имена — работают</span></p>
     <div class="panel">
       <div class="field">
         <label for="npcPath">Путь</label>
@@ -284,10 +333,83 @@
       </div>
     </div>
     <div id="npcNameList"></div>
+    <div class="panel">
+      <div class="field">
+        <label for="npcClass">Класс / Модель / Вид (с 10 ур.)</label>
+        <select id="npcClass"><option value="Случайный">Случайный</option></select>
+      </div>
+      <div class="field">
+        <label for="npcSpecRar">Редкость спец.</label>
+        <select id="npcSpecRar">
+          <option value="Случайно" selected>Случайно (по редкости слотов)</option>
+          <option>Обычная</option><option>Необычная</option><option>Редкая</option>
+          <option>Эпическая</option><option>Легендарная</option><option>Уникальная</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="npcEquipRar">Редкость экипировки</label>
+        <select id="npcEquipRar">
+          <option value="Случайно" selected>Случайно (по уровню)</option>
+          <option>Обычная</option><option>Необычная</option><option>Редкая</option>
+          <option>Эпическая</option><option>Легендарная</option><option>Уникальная</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="npcSlots">Мест экипировки</label>
+        <input id="npcSlots" type="number" min="0" max="15" value="3">
+      </div>
+      <div class="field">
+        <label for="npcExtras">Доп. предметов (рюкзак)</label>
+        <input id="npcExtras" type="number" min="0" max="10" value="2">
+      </div>
+      <div class="field">
+        <label for="npcAbSlots">Слотов способностей (1–5)</label>
+        <input id="npcAbSlots" type="number" min="1" max="5" value="3">
+      </div>
+      <div class="field">
+        <label for="npcArtRar">Артефакты — редкость</label>
+        <select id="npcArtRar">
+          <option value="Не создавать">Не создавать</option>
+          <option value="Случайно" selected>Случайно</option>
+          <option>Обычная</option><option>Необычная</option><option>Редкая</option>
+          <option>Эпическая</option><option>Легендарная</option><option>Уникальная</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="npcArtCount">Артефактов (1–5)</label>
+        <input id="npcArtCount" type="number" min="1" max="5" value="2">
+      </div>
+      <div class="field">
+        <label for="npcPrefStat">Приоритетная хар-ка</label>
+        <select id="npcPrefStat">
+          <option value="Случайная" selected>Случайная</option>
+          <option>Сила</option><option>Ловкость</option><option>Стойкость</option>
+          <option>Выносливость</option><option>Восприятие</option><option>Интеллект</option>
+          <option>Живучесть</option><option>Дух</option><option>Энергия</option><option>Биоэнергия</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="npcMilestones">Вехи 25/50/100 (v8.19)</label>
+        <input id="npcMilestones" type="text" value="Случайно" placeholder="«Случайно» — не выдаются; имена через «;»">
+      </div>
+      <div class="field">
+        <label for="npcSkillsIn">Навыки вручную</label>
+        <input id="npcSkillsIn" type="text" value="Случайно" placeholder="Драка +10; Скрытность +5">
+      </div>
+      <div class="btns">
+        <button class="go" id="btnNpcFull">Сгенерировать случайного NPC</button>
+      </div>
+      <p class="status" id="npcStatus"></p>
+    </div>
+    <div class="card-slot" id="npcCardSlot" hidden></div>
     <div class="info-card">
-      <h2>Что уже перенесено</h2>
-      <p>Имена NPC по путям — дословно из монолита: Технологический — «позывной-XX» Mk. по уровню, Генетический — эпитет + имя, Магический — имя «из места».</p>
-      <p>Полный генератор NPC тянет способности путей, классы и предметы с листов «Умения» / «ДНК» / «Технологии» / «Справочник» / «Синергия» — чтобы перенести его на сайт один в один, нужен экспорт этих листов (CSV). Формулы, которые уже известны из кода: СС = 18 + мод. ресурсной характеристики пути, пассивное восприятие = 18 + мод. Восприятия, инициатива = 1d10 + мод. наибольшей из Ловкости/Интеллекта/Восприятия, навыки: количество 3 + ур./4 (кап 14), бюджет 15 + 1 за каждые 10 уровней.</p>
+      <h2>Сундук NPC (последние генерации)</h2>
+      <ul class="menu-list" id="npcChestList"><li>— пока пусто —</li></ul>
+    </div>
+    <div class="info-card">
+      <h2>Что перенесено</h2>
+      <p>Полный генератор NPC — дословный порт монолита v8.62: способности путей с листов «Умения» / «Технологии» / «ДНК» (721 + 685 + 1122 строки, вехи 25/50/100 включительно), классы из колонки C и реестра <code>NPC_SPEC_RARITY</code>, характеристики и очки за уровень, экипировка из «Справочника» (951 предмет) с лимитами мест бланка (Серьги 4, Амулеты 3, Браслеты 4, Кольца 10), артефакты — ядром артефактов (вкладка «✨ Артефакты»), синергии «способность → предмет», пороговые особенности 50/100, Жемчуг Развития (гл. 15.3).</p>
+      <p>Формулы: хиты = Живучесть + уровень; ПЗ = 18 + мод. Стойкости + броня; скорость = 5 + мод. Ловкости; СС = 18 + мод. ресурсной характеристики пути; пассивное восприятие = 18 + мод. Восприятия; навыки: количество 3 + ур./4 (кап 14), бюджет 15 + 1 за каждые 10 уровней (гл. 5.3); награда ≈ 50 × ур. × (1 + (ур.−1)/25); жемчуг с 10 ур. = уровень × коэффициент редкости (Обычная ×1 … Уникальная ×10).</p>
     </div>
     <div class="info-card">
       <h2>Лист «Сундук NPC» — колонки</h2>
@@ -379,15 +501,48 @@
 
   <!-- ================= ВКЛАДКА: АРТЕФАКТЫ ================= -->
   <section class="tabpage" id="page-artifacts">
-    <p class="tab-note">Генератор артефактов · <span class="badge need">нужен экспорт листа способностей</span></p>
-    <div class="info-card" style="margin-top:0">
-      <h2>Как работает в таблице</h2>
-      <p>Артефакт собирается из вложенной способности, слота и описания: путь (Магический / Технологический / Генетический), слот экипировки, редкость, эффект. Каждый артефакт выводится карточкой с кнопкой PNG и попадает в «Сундук Артефактов». Дизайн новой версии ядра артефактов (замена, впитывание ОР Жемчуга, пассивы, приманка) зафиксирован в репозитории проекта: <code>artifacts/ДИЗАЙН_артефактов.md</code>.</p>
-      <ul class="menu-list">
-        <li>Сгенерировать артефакт</li>
-        <li>Синергия: лист «способность → предмет»</li>
-        <li>Синергия: пересобрать автоподбор</li>
-      </ul>
+    <p class="tab-note">Генератор артефактов (v8.62 · ядра способностей + синергия v8.37) · <span class="badge ok">✅ перенесён</span></p>
+    <div class="panel" style="margin-top:0">
+      <div class="field">
+        <label for="aRar">Редкость</label>
+        <select id="aRar">
+          <option value="Любая" selected>Любая (по листам способностей)</option>
+          <option>Обычная</option><option>Необычная</option><option>Редкая</option>
+          <option>Эпическая</option><option>Легендарная</option><option>Уникальная</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="aPath">Путь</label>
+        <select id="aPath">
+          <option value="" selected>Любой</option>
+          <option>Магический</option>
+          <option>Технологический</option>
+          <option>Генетический</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="aSlot">Слот</label>
+        <select id="aSlot">
+          <option value="" selected>Любой (подстроится)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="aCount">Сколько (1–10)</label>
+        <input id="aCount" type="number" min="1" max="10" value="1">
+      </div>
+      <div class="btns">
+        <button class="go" id="btnArtGo">Сгенерировать артефакт</button>
+        <span class="status" id="artStatus"></span>
+      </div>
+    </div>
+    <div class="card-slot" id="artCardSlot" hidden></div>
+    <div class="info-card">
+      <h2>Сундук Артефактов (последние генерации)</h2>
+      <ul class="menu-list" id="artChestList"><li>— пока пусто —</li></ul>
+    </div>
+    <div class="info-card">
+      <h2>Как работает (ядро v8.62, дословно)</h2>
+      <p>Артефакт собирается из вложенной способности, слота и описания: путь (Магический / Технологический / Генетический), слот экипировки, редкость, эффект. Способность бросается с листов «Умения» / «Технологии» / «ДНК» (2528 строк; вехи 25/50/100 в артефакты не вкладываются — v8.19), редкость артефакта следует за редкостью способности (v8.10); при закреплённой редкости выбор соблюдается строго (v8.12). База — из «Справочника»: строки с Типом «артефакт/реликвия/талисман/оберег» + носимые + оружие (v8.16); у оружия считается урон по канону 250 профилей, у остального — характеристики по редкости. Пары «способность → предмет» (синергия v8.37) назначают базу принудительно при совпадении. Слабый матч переворачивает подбор: способность ищется под предмет (v8.9). Каждый артефакт выводится карточкой с кнопкой PNG и попадает в «Сундук Артефактов». Дизайн новой версии ядра (замена, впитывание ОР Жемчуга, пассивы, приманка) зафиксирован в репозитории: <code>artifacts/ДИЗАЙН_артефактов.md</code>.</p>
     </div>
     <div class="info-card">
       <h2>Лист «Сундук Артефактов» — колонки</h2>
@@ -413,9 +568,9 @@
           <tr><td>Виды Животных</td><td>Сид 1000 видов (Имя|Род|Размер|Сильные|Слабые|Стихия)</td><td>внутри beast-seeds.js</td><td><span class="badge ok">✅</span></td></tr>
           <tr><td>База Животных (1 ур.)</td><td>Реальные статы 77 видов на 1-м уровне</td><td>внутри beast-seeds.js</td><td><span class="badge ok">✅</span></td></tr>
           <tr><td>Бестиарий Животных</td><td>История генераций зверей (21 колонка)</td><td>таблица результатов под карточкой + PNG</td><td><span class="badge ok">✅</span></td></tr>
-          <tr><td>Генератор NPC</td><td>NPC: пути, специализации, способности, снаряжение</td><td>вкладка «🧑 NPC» (имена)</td><td><span class="badge need">нужен экспорт листов способностей</span></td></tr>
+          <tr><td>Генератор NPC</td><td>NPC: пути, специализации, способности, снаряжение</td><td>вкладка «🧑 NPC» (полный генератор)</td><td><span class="badge ok">✅ перенесён (v8.62)</span></td></tr>
           <tr><td>Генератор предметов</td><td>Предметы по путям: основы, редкости, карточки</td><td>вкладка «🎒 Предметы»</td><td><span class="badge soon">данные в коде — порт готовится</span></td></tr>
-          <tr><td>Сундук Артефактов</td><td>Артефакты: вложенные способности, слоты, синергии</td><td>вкладка «✨ Артефакты»</td><td><span class="badge need">нужен экспорт листа способностей</span></td></tr>
+          <tr><td>Сундук Артефактов</td><td>Артефакты: вложенные способности, слоты, синергии</td><td>вкладка «✨ Артефакты»</td><td><span class="badge ok">✅ перенесён (v8.62)</span></td></tr>
           <tr><td>Умения / Генератор Умений</td><td>Умения из текста и из таблицы, Сундук Умений</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
           <tr><td>ДНК · Технологии</td><td>Мутации и технологии (видовые/моделевые способности)</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
           <tr><td>Локации · События · Ингредиенты · Лут</td><td>Локации/аномалии, события, ингредиенты, лут в локации</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
@@ -501,6 +656,34 @@
 <script src="items-core2.js"></script>
 <script src="items-core3.js"></script>
 <script src="items.js"></script>
+<script src="ability-um-b64.js"></script>
+<script src="ability-um-b642.js"></script>
+<script src="ability-um-b643.js"></script>
+<script src="ability-um-b644.js"></script>
+<script src="ability-tech-b64.js"></script>
+<script src="ability-tech-b642.js"></script>
+<script src="ability-tech-b643.js"></script>
+<script src="ability-tech-b644.js"></script>
+<script src="ability-dna-b64.js"></script>
+<script src="ability-dna-b642.js"></script>
+<script src="ability-dna-b643.js"></script>
+<script src="ability-dna-b644.js"></script>
+<script src="ability-dna-b645.js"></script>
+<script src="ability-loader.js"></script>
+<script src="art-core1.js"></script>
+<script src="art-core2.js"></script>
+<script src="art-core3.js"></script>
+<script src="art-core4.js"></script>
+<script src="art-core5.js"></script>
+<script src="art-web.js"></script>
+<script src="art.js"></script>
+<script src="npc-core1.js"></script>
+<script src="npc-core2.js"></script>
+<script src="npc-core3.js"></script>
+<script src="npc-core4.js"></script>
+<script src="npc-core5.js"></script>
+<script src="npc-web.js"></script>
+<script src="npc.js"></script>
 <script>
   // Переключение вкладок-листов + хэш в адресе (#zombie, #beast, ...)
   (function () {

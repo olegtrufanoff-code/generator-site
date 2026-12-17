@@ -577,3 +577,4 @@ function itWeaponProfile(name) {
 function itWeaponStatsLine(prof) {
   return (prof && prof.stats && prof.stats.length) ? prof.stats.join(" • ") : "";
 }
+

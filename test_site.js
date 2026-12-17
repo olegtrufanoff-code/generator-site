@@ -1,7 +1,8 @@
-// test_site.js — Node-проверка веб-порта «Системы Развития» (v9.1, монолит v8.62).
+// test_site.js — Node-проверка веб-порта «Системы Развития» (v9.2, монолит v8.62).
 // Загружает data.js + logic.js + app.js (зомби), beast-data.js + beast-seeds.js +
-// beast.js + npc-names.js (звери и имена NPC) и items-seeds*.js + items-core*.js +
-// items.js (предметы) одним скоупом и гоняет инварианты.
+// beast.js + npc-names.js (звери и имена NPC), items-seeds*.js + items-core*.js +
+// items.js (предметы), ability-*.js + art-* (артефакты) и npc-* (полный NPC)
+// одним скоупом и гоняет инварианты.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -9,6 +10,12 @@ const path = require("path");
 const dir = __dirname;
 const itemsFiles = ["items-seeds.js", "items-seeds2.js", "items-seeds3.js", "items-seeds4.js",
   "items-seeds5.js", "items-core.js", "items-core2.js", "items-core3.js", "items.js"];
+const abilityFiles = ["ability-um-b64.js", "ability-um-b642.js", "ability-um-b643.js", "ability-um-b644.js",
+  "ability-tech-b64.js", "ability-tech-b642.js", "ability-tech-b643.js", "ability-tech-b644.js",
+  "ability-dna-b64.js", "ability-dna-b642.js", "ability-dna-b643.js", "ability-dna-b644.js", "ability-dna-b645.js"];
+const artFiles = ["art-core1.js", "art-core2.js", "art-core3.js", "art-core4.js", "art-core5.js", "art-web.js"];
+const npcFiles = ["npc-core1.js", "npc-core2.js", "npc-core3.js", "npc-core4.js", "npc-core5.js", "npc-web.js", "npc.js"];
+const extraFiles = abilityFiles.concat(artFiles).concat(npcFiles);
 const src =
   fs.readFileSync(path.join(dir, "data.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "logic.js"), "utf8") + "\n" +
@@ -17,10 +24,23 @@ const src =
   fs.readFileSync(path.join(dir, "beast-seeds.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "beast.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "npc-names.js"), "utf8") + "\n" +
-  itemsFiles.map(function (f) { return fs.readFileSync(path.join(dir, f), "utf8"); }).join("\n");
+  itemsFiles.map(function (f) { return fs.readFileSync(path.join(dir, f), "utf8"); }).join("\n") + "\n" +
+  extraFiles.map(function (f) { return fs.readFileSync(path.join(dir, f), "utf8"); }).join("\n") +
+  "\n;globalThis.__TS = { NPC_RULES: NPC_RULES, npcStatMod: npcStatMod };";
 
 // app.js в браузере обращается к document — в Node его нет, UI-блок пропустится.
 (0, eval)(src.replace(/"use strict";/, ""));
+
+// сиды способностей — gzip+base64 (ability-*-b64*.js), разворачиваем zlib'ом
+const zlib = require("zlib");
+function unfoldSeed(v) {
+  const b64 = String(v || "");
+  if (!b64) return "";
+  return zlib.gunzipSync(Buffer.from(b64, "base64")).toString("utf8");
+}
+globalThis.UM_ABILITY_SEED = unfoldSeed(globalThis.UM_B64);
+globalThis.TECH_ABILITY_SEED = unfoldSeed(globalThis.TECH_B64);
+globalThis.DNA_ABILITY_SEED = unfoldSeed(globalThis.DNA_B64);
 
 const roll = globalThis.ZOMBIE_ROLL_WEB;
 if (typeof roll !== "function") { console.error("FAIL: ZOMBIE_ROLL_WEB не найден"); process.exit(1); }
@@ -421,5 +441,90 @@ for (let iter = 0; iter < 400; iter++) {
 }
 
 console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount);
+
+// ═══════════════════ ЛИСТЫ СПОСОБНОСТЕЙ (ability-*.js) ═══════════════════
+let artCount = 0, npcCount = 0;
+{
+  const rows = s => String(s || "").split("\n").filter(l => l.trim()).map(l => l.split("|").map(c => c.trim()));
+  const um = rows(globalThis.UM_ABILITY_SEED), tech = rows(globalThis.TECH_ABILITY_SEED), dna = rows(globalThis.DNA_ABILITY_SEED);
+  check(um.length === 721, "Умения: 721 строк, есть " + um.length);
+  check(tech.length === 685, "Технологии: 685 строк, есть " + tech.length);
+  check(dna.length === 1122, "ДНК: 1122 строк, есть " + dna.length);
+  [um, tech, dna].forEach(function (r, i) {
+    check(r.every(c => c.length === 8), ["Умения", "Технологии", "ДНК"][i] + ": все строки 8 колонок");
+    check(r.every(c => c[0] && c[1]), "все строки с именем и редкостью");
+    check(r.every(c => c[3] && /Пояснение|Эффект/i.test(c[3])), "описания с маркерами");
+  });
+  // вехи на месте (для NPC) и вырезаются для артефактов
+  const umLocks = um.filter(c => /при достижении \d{1,3} уровня/i.test(c[1])).length;
+  check(umLocks > 150, "Умения: вехи в листе (" + umLocks + ")");
+  const artRows = ART_WEB.readAbilityRows("Магический");
+  check(artRows && artRows.length > 400 && !artRows.some(r => /при достижении \d/i.test(String(r[1]) + String(r[3]))), "артефакты: вехи вырезаны из «Умений»");
+  console.log("Способности: Умения " + um.length + " (вех " + umLocks + "), Технологии " + tech.length + ", ДНК " + dna.length);
+}
+
+// ═══════════════════ ГЕНЕРАТОР АРТЕФАКТОВ (art-*) ═══════════════════
+{
+  const RAR = ["Обычная", "Необычная", "Редкая", "Эпическая", "Легендарная", "Уникальная"];
+  const PATHS = ["Магический", "Технологический", "Генетический"];
+  const bases = ART_WEB.getArtifactBases();
+  check(bases.length > 100, "баз артефактов мало: " + bases.length);
+  PATHS.forEach(p => check(bases.some(b => b.path === p), "нет баз пути " + p));
+  const syn = ART_WEB.synergyMap(false);
+  check(Object.keys(syn.byPath["Магический"] || {}).length > 300, "синергия Магический");
+  for (let i = 0; i < 120; i++) {
+    const rar = RAR[i % 6], p = PATHS[i % 3];
+    const inputs = _resolveGenerationInputs(rar, p, "");
+    check(inputs.rarity === rar, "закреплённая редкость сдвинулась: " + rar + "->" + inputs.rarity);
+    const ability = _pickAbilityForArtifact(inputs.path, inputs.rarity, [], inputs.rarityPinned === true);
+    const art = _rollArtifactCore(inputs, ability, null);
+    art.ability = ability;
+    artCount++;
+    check(art.name && art.slot && RAR.indexOf(art.rarity) !== -1, "битый артефакт " + i);
+    check(!ability.found || art.ability.rarity === art.rarity || inputs.rarityPinned, "редкость пары не синхронна");
+    if (art.isWeapon) check(/^\d+к(6|10)([+-]\d+){0,2}$/i.test(art.damage.split(" • ")[0]), "урон оружия: " + art.damage);
+    const html = _artifactCardInnerHtml(art);
+    check(html.indexOf("rarity-badge") !== -1 && html.indexOf(art.name) !== -1, "карточка артефакта " + i);
+  }
+  console.log("Артефактов: " + artCount + " (баз " + bases.length + ")");
+}
+
+// ═══════════════════ ПОЛНЫЙ ГЕНЕРАТОР NPC (npc-*) ═══════════════════
+{
+  const NPC_RULES_ = globalThis.__TS.NPC_RULES, npcStatMod_ = globalThis.__TS.npcStatMod;
+  const specs = getNPCSpecializations();
+  check(specs["Магический"].length > 20 && specs["Генетический"].length > 10, "реестр специализаций мал");
+  const PATHS = ["Магический", "Технологический", "Генетический"];
+  const LEVELS = [1, 9, 10, 25, 50, 100];
+  for (const p of PATHS) for (const lvl of LEVELS) {
+    const d = NPC_GENERATE_WEB({
+      level: String(lvl), path: p, cls: "Случайный", specRarity: "Случайно",
+      equipRarity: "Случайно", slots: "3", extras: "2", abSlots: "3",
+      milestones: "Случайно", skills: "", artRarity: "Случайно", artCount: "2",
+      preferredStat: "Случайная"
+    });
+    npcCount++;
+    check(d.npcName && d.npcPath === p, "NPC: имя/путь");
+    check(d.hp === d.totalStats["Живучесть"] + lvl, "NPC: хиты ур." + lvl);
+    check(d.totalPz === NPC_RULES_.BASE_PZ + npcStatMod_(d.totalStats["Стойкость"]) + (d.bodyArmor ? (d.bodyArmor.armorValue || 0) : 0), "NPC: ПЗ ур." + lvl);
+    check(d.resistDC === 18 + npcStatMod_(d.resPool), "NPC: СС ур." + lvl);
+    check(d.passivePerc === 18 + npcStatMod_(d.totalStats["Восприятие"]), "NPC: пассивка ур." + lvl);
+    if (lvl >= 10) check(d.specName, "NPC: нет специализации на 10+");
+    check(d.weapon && d.weapon.type === "Оружие", "NPC: нет оружия ур." + lvl);
+    check(d.milestones.length === 0, "NPC: v8.19 «Случайно» выдаёт вехи");
+    const html = NPC_RENDER_CARD(d);
+    check(html.indexOf(d.npcName) !== -1 && html.indexOf("zcard") !== -1, "NPC: карточка");
+  }
+  // ручной класс + редкость + артефакты точного тира
+  const d1 = NPC_GENERATE_WEB({ level: "50", path: "Магический", cls: "Акселератор", specRarity: "Легендарная",
+    equipRarity: "Случайно", slots: "3", extras: "2", abSlots: "3", milestones: "Случайно",
+    skills: "Драка +10", artRarity: "Редкая", artCount: "2", preferredStat: "Ловкость" });
+  check(d1.specName === "Акселератор" && d1.specRarity === "Легендарная", "NPC: ручной класс/редкость");
+  check(d1.skills.some(s => s.name === "Драка" && s.bonus === 10), "NPC: ручной навык");
+  check(d1.npcArtifacts.length === 2 && d1.npcArtifacts.every(a => a.rarity === "Редкая"), "NPC: артефакты ровно «Редкая»×2");
+  console.log("NPC: " + npcCount + " (специализаций " + (specs["Магический"].length + specs["Технологический"].length + specs["Генетический"].length) + ")");
+}
+
+console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount);
 if (failures > 0) { console.error("ПРОВАЛЕНО проверок: " + failures); process.exit(1); }
 console.log("ВСЕ ПРОВЕРКИ ЗЕЛЁНЫЕ");
