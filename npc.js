@@ -106,6 +106,14 @@
 
     var preferredStat = (String(inp.preferredStat || "").trim() === "" || String(inp.preferredStat || "").toLowerCase().indexOf("случай") === 0) ? null : String(inp.preferredStat).trim();
     var bundle = buildNPCStats(level, npcPath, specRarity, preferredStat);
+    // v9.3: Харизма и Мудрость возвращены в карточку (10 атрибутов, по 5 в ряд);
+    // в системе v8.50 их нет — база 10…12, экипировка на них не влияет.
+    ["Харизма", "Мудрость"].forEach(function (s2) {
+      if (bundle.order.indexOf(s2) === -1) {
+        bundle.order.push(s2);
+        bundle.stats[s2] = 10 + Math.floor(Math.random() * 3);
+      }
+    });
     var statOrder = bundle.order;
     var baseStats = bundle.stats;
 
@@ -344,89 +352,173 @@
     return h;
   }
 
-  function renderCard(d) {
-    var h = '<div class="zcard npccard" style="' + themeVarsFor(d.npcPath) + '">';
-    h += '<div class="ic-rar" style="color:var(--accent-text);background:var(--accent-bg)">' + esc(d.npcPath) + ' путь • Уровень ' + d.level + '</div>';
-    h += '<div class="zname">' + esc(d.npcName) + '</div>';
-    h += '<div class="zsub">' + (d.specName ? esc(d.typeLabel) + ': ' + esc(d.specName) + ' <span style="color:' + rarColor(d.specRarity) + '">[' + esc(d.specRarity) + ']</span>' : 'без специализации (с 10 ур.)') + '</div>';
-    h += '<div class="ic-desc">«' + esc(d.descText) + '»</div>';
-    h += '<div class="ic-div"></div>';
+  // ---------- CSS карточки (дизайн — точная копия карточки из гугл-генератора) ----------
+  var NPC_CARD_CSS = [
+    '.npccard.npc2 { background:var(--card-bg-gradient,#fff); color:#1c1c1f; border:2px solid var(--accent,#7b1fa2); box-shadow:0 4px 20px var(--accent-glow,rgba(123,31,162,.35)); border-radius:14px; padding:24px 28px; }',
+    '.npccard.npc2 .npc2-badge { background:var(--accent-bg); color:var(--accent-text); border:1px solid var(--accent); padding:5px 10px; font-size:.78rem; font-weight:bold; border-radius:4px; text-transform:uppercase; display:inline-block; margin-bottom:10px; }',
+    '.npccard.npc2 .npc2-name { font-size:1.7rem; font-weight:bold; color:#121214; margin:0 0 5px 0; line-height:1.2; }',
+    '.npccard.npc2 .npc2-sub { font-size:.9rem; color:#5e5e6e; margin-bottom:6px; }',
+    '.npccard.npc2 .npc2-note { font-size:.74rem; color:#8a8a96; font-style:italic; margin:0 0 4px 0; }',
+    '.npccard.npc2 .npc2-div { height:1px; background:rgba(0,0,0,.08); margin:14px 0; }',
+    '.npccard.npc2 .npc2-desc { font-style:italic; color:#5e5e6e; font-size:.95rem; margin-bottom:14px; line-height:1.45; }',
+    '.npccard.npc2 .npc2-stats { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }',
+    '.npccard.npc2 .npc2-vitals { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-top:12px; }',
+    '@media (max-width:720px) { .npccard.npc2 .npc2-stats, .npccard.npc2 .npc2-vitals { grid-template-columns:repeat(3,1fr); } }',
+    '@media (max-width:460px) { .npccard.npc2 .npc2-stats, .npccard.npc2 .npc2-vitals { grid-template-columns:repeat(2,1fr); } }',
+    '.npccard.npc2 .npc2-stat { background:#f4f4f4; border:1px solid #d6d6d6; border-radius:10px; padding:9px 10px; min-width:0; }',
+    '.npccard.npc2 .npc2-st-lbl { font-size:.66rem; text-transform:uppercase; color:#8a8a96; font-weight:bold; letter-spacing:.3px; }',
+    '.npccard.npc2 .npc2-st-val { font-size:1.08rem; font-weight:bold; color:#121214; margin-top:2px; }',
+    '.npccard.npc2 .npc2-st-mod { color:var(--accent-text); }',
+    '.npccard.npc2 .npc2-st-ex { font-size:.74rem; color:#5e5e6e; margin-top:2px; }',
+    '.npccard.npc2 .npc2-itemcard { background:#ffffff; border:2px solid #d6d6d6; border-radius:12px; padding:12px 14px; margin-bottom:10px; box-shadow:0 2px 10px rgba(0,0,0,.05); }',
+    '.npccard.npc2 .npc2-dl-btn { display:block; width:100%; background:var(--accent-bg); color:var(--accent-text); border:1px solid var(--accent); padding:7px; margin-top:8px; border-radius:6px; font-size:.75rem; font-weight:bold; cursor:pointer; }',
+    '.npccard.npc2 .npc2-dl-btn:hover { filter:brightness(.97); }',
+    '.npccard.npc2 .npc2-line { font-size:1rem; font-weight:bold; color:#b58900; margin:6px 0; }',
+    '.npccard.npc2 .npc2-skills { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 4px 0; }',
+    '.npccard.npc2 .npc2-pill { background:#ffffff; border:1px solid #d6d6d6; border-radius:14px; padding:5px 13px; font-size:.9rem; color:#1c1c1f; }',
+    '.npccard.npc2 .npc2-pill b { color:#b58900; }',
+    '.npccard.npc2 .npc2-deg { color:#8a8a96; font-size:.78rem; }',
+    '.npccard.npc2 .npc2-used { color:#0d47a1; font-size:.72rem; }',
+    '.npccard.npc2 .npc2-skline { font-size:.84rem; color:#1c1c1f; margin:6px 0 0 0; }',
+    '.npccard.npc2 .npc2-ab-title { font-weight:bold; color:var(--accent-text); font-size:.95rem; margin:12px 0 8px 0; }',
+    '.npccard.npc2 .npc2-ab { background:#f6f6f6; border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:.86rem; line-height:1.45; color:#1c1c1f; }',
+    '.npccard.npc2 .npc2-ab-name { color:#0d47a1; font-weight:bold; }',
+    '.npccard.npc2 .npc2-ab-rar { color:#b58900; font-style:italic; }',
+    '.npccard.npc2 .npc2-ab.class-ab { border-left:3px solid #e65100; }',
+    '.npccard.npc2 .npc2-ab.thr-ab { border-left:3px solid #b58900; background:rgba(181,137,0,.06); }',
+    '.npccard.npc2 .npc2-ab.empty { color:#8a8a96; font-style:italic; }',
+    '.npccard.npc2 .eq-detail, .npccard.npc2 .ab-det { color:#5e5e6e; font-size:.8rem; }',
+    '.npccard.npc2 .ab-exp { color:#45454f; font-size:.8rem; }',
+    '.npccard.npc2 .ab-exp b { color:#33333a; }',
+    '.npccard.npc2 .ab-lock { color:#e65100; font-size:.72rem; font-weight:bold; }',
+    '.npccard.npc2 .ab-man { color:#8a8a96; font-size:.72rem; font-style:italic; }',
+    '.npccard.npc2 .npc2-xp { margin-top:12px; text-align:center; font-weight:bold; color:var(--accent-text); background:var(--accent-bg); border:1px dashed var(--accent); border-radius:6px; padding:9px; font-size:.95rem; }',
+    '.npccard.npc2 .npc2-btns { display:flex; gap:10px; margin-top:15px; }',
+    '.npccard.npc2 .npc2-btn { flex:1; background:#f4f4f6; border:1px solid rgba(0,0,0,.08); color:#5e5e6e; padding:10px; border-radius:6px; font-size:.85rem; font-weight:bold; cursor:pointer; text-align:center; }',
+    '.npccard.npc2 .npc2-btn.npc2-dl { background:var(--accent-bg); color:var(--accent-text); border:1px solid var(--accent); }',
+    '.npccard.npc2 .npc2-btn:hover { filter:brightness(.97); }',
+    '.npccard.npc2 [contenteditable="true"]:hover { outline:1px dotted var(--accent); cursor:text; }',
+    '.npccard.npc2 [contenteditable="true"]:focus { outline:1.5px dashed var(--accent); background:rgba(255,255,255,.6); border-radius:4px; }'
+  ].join('\n');
 
-    // характеристики
-    h += '<div class="npc-stats">';
+  function ensureNpcCardStyle() {
+    if (typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("npc2-card-style")) return;
+    var st = document.createElement("style");
+    st.id = "npc2-card-style";
+    st.textContent = NPC_CARD_CSS;
+    document.head.appendChild(st);
+  }
+  globalThis.NPC_CARD_CSS = NPC_CARD_CSS;
+
+  function renderCard(d) {
+    ensureNpcCardStyle();
+    // «Дух» в листе подписан «ДХВ» — как на карточке гугл-генератора
+    function stLbl(s) { return s === "Дух" ? "ДХВ" : s; }
+    var dmgTag = "";
+    if (d.weapon && d.weapon.weaponStats) {
+      var mw = /(метательное|дальнобойное|ближнее)/i.exec(String(d.weapon.weaponStats));
+      if (mw) dmgTag = " • " + mw[1].toLowerCase();
+    }
+    var CE = ' contenteditable="true" spellcheck="false"';
+    var h = '<div class="zcard npccard npc2" style="' + themeVarsFor(d.npcPath) + '">';
+    h += '<div class="npc2-badge">' + esc(d.npcPath) + ' путь • Уровень ' + d.level + '</div>';
+    h += '<div class="npc2-name"' + CE + '>' + esc(d.npcName) + '</div>';
+    h += '<div class="npc2-sub"' + CE + '>' + (d.specName ? esc(d.typeLabel) + ': ' + esc(d.specName) + ' <span style="color:' + rarColor(d.specRarity) + '">[' + esc(d.specRarity) + ']</span>' : 'без специализации (с 10 ур.)') + '</div>';
+    h += '<div class="npc2-div"></div>';
+    h += '<div class="npc2-desc"' + CE + '>«' + esc(d.descText) + '»</div>';
+    // стат-боксы: подпись сверху, значение с модом, серая строка «база+бонус экз.»
+    h += '<div class="npc2-stats">';
     d.statOrder.forEach(function (s) {
       var eq = d.statBonus[s] || 0;
       var m = npcStatMod(d.totalStats[s]);
-      var br = eq > 0 ? ' <span class="stat-break">(' + (d.totalStats[s] - eq) + '+' + eq + ' эк.)</span>' : "";
-      h += '<div class="npc-stat"><span class="st-n">' + esc(s) + '</span><span class="st-v">' + d.totalStats[s] +
-        ' <b>(' + (m >= 0 ? "+" : "") + m + ')</b></span>' + br + '</div>';
+      h += '<div class="npc2-stat"><div class="npc2-st-lbl">' + esc(stLbl(s)) + '</div>' +
+        '<div class="npc2-st-val"' + CE + '>' + d.totalStats[s] + ' <span class="npc2-st-mod">(' + (m >= 0 ? "+" : "") + m + ')</span></div>' +
+        (eq > 0 ? '<div class="npc2-st-ex">(' + (d.totalStats[s] - eq) + '+' + eq + ' экз.)</div>' : '') +
+        '</div>';
     });
     h += '</div>';
-
-    // боевой блок
-    h += '<div class="ic-combat">❤️ Хиты: ' + d.hp + ' (Живучесть+Ур.)</div>';
-    h += '<div class="ic-combat">🛡️ ПЗ: ' + d.totalPz + ' (18 + мод.Стойк.' + (pzOf(d) ? " + броня " + pzOf(d) : "") + ') • Скорость: ' + d.speed + ' м/с</div>';
-    h += '<div class="ic-combat">⚡ Инициатива: +' + d.initMod + ' • СС: ' + d.resistDC + ' • Пассивное восприятие: ' + d.passivePerc + '</div>';
-    h += '<div class="ic-combat">⚔️ Атака: +' + d.attackMod + ' (' + esc(d.attackDetail) + ') • Урон: ' + esc(d.displayDamage) + '</div>';
-    h += '<div class="ic-stats">🔋 ' + esc(d.resourceStat) + ': ' + d.resPool + ' • Выносливость: ' + d.stamPool + '</div>';
-
-    // навыки
+    // боевые параметры — отдельные плашки
+    h += '<div class="npc2-vitals">';
+    h += '<div class="npc2-stat"><div class="npc2-st-lbl">❤️ Хиты</div><div class="npc2-st-val"' + CE + '>' + d.hp + '</div><div class="npc2-st-ex">Живучесть+Ур.</div></div>';
+    h += '<div class="npc2-stat"><div class="npc2-st-lbl">🛡️ ПЗ</div><div class="npc2-st-val"' + CE + '>' + d.totalPz + '</div><div class="npc2-st-ex">18 + мод.Стойк.' + (pzOf(d) ? " + броня " + pzOf(d) : "") + '</div></div>';
+    h += '<div class="npc2-stat"><div class="npc2-st-lbl">⚡ Инициатива</div><div class="npc2-st-val"' + CE + '>+' + d.initMod + '</div><div class="npc2-st-ex">Скорость: ' + d.speed + ' м/с</div></div>';
+    h += '<div class="npc2-stat"><div class="npc2-st-lbl">🟢 ' + esc(d.resourceStat) + '</div><div class="npc2-st-val"' + CE + '>' + d.resPool + '</div><div class="npc2-st-ex">СС: ' + d.resistDC + '</div></div>';
+    h += '<div class="npc2-stat"><div class="npc2-st-lbl">💪 Выносливость</div><div class="npc2-st-val"' + CE + '>' + d.stamPool + '</div><div class="npc2-st-ex">&nbsp;</div></div>';
+    h += '</div>';
+    h += '<div class="npc2-line"' + CE + '>🗡 Атака: +' + d.attackMod + ' (' + esc(d.attackDetail) + ') • Урон: ' + esc(d.displayDamage) + dmgTag + '</div>';
+    h += '<div class="npc2-line"' + CE + '>👁 Пассивное восприятие: ' + d.passivePerc + '</div>';
+    // навыки — белые пилюли, бонус золотым
     var skDeg = function (b) { return b >= 15 ? "Эксперт" : (b >= 10 ? "Опытный" : "Обученный"); };
-    h += '<div class="npc-skills">';
+    h += '<div class="npc2-skills">';
     d.skills.forEach(function (s) {
-      var used = (s.name === d.combatSkill.name) ? ' <span class="stat-bonus">→ в атаке</span>' : "";
-      h += '<span class="skill-pill">' + esc(s.name) + ' <b>+' + s.bonus + '</b> <i>' + skDeg(s.bonus) + '</i>' + used + '</span>';
+      var used = (s.name === d.combatSkill.name) ? ' <span class="npc2-used">→ в атаке</span>' : "";
+      h += '<span class="npc2-pill"' + CE + '>' + esc(s.name) + ' <b>+' + s.bonus + '</b> <span class="npc2-deg">' + skDeg(s.bonus) + '</span>' + used + '</span>';
     });
     h += '</div>';
-    h += '<div class="ic-stats">🎯 Навыков: ' + npcSkillCount(d.level) + ' • бюджет гл. 5.3: ' + npcSkillBudget(d.level) + ' очк.</div>';
-
+    h += '<div class="npc2-skline"' + CE + '>🎒 Навыков: ' + npcSkillCount(d.level) + ' • бюджет гл. 5.3: ' + npcSkillBudget(d.level) + ' очк.</div>';
     // способности: слоты + классовые + пороги
-    h += '<div class="ic-div"></div>';
-    h += '<div class="npc-ab-title">' + esc(d.abilities.label) + ' (слоты)</div>';
+    h += '<div class="npc2-div"></div>';
+    h += '<div class="npc2-ab-title">' + esc(d.abilities.label) + ' (слоты)</div>';
     var sn = 0;
     d.abilities.slots.forEach(function (ab) {
       sn++;
-      if (ab._empty) { h += '<div class="npc-ab empty">' + sn + ': — ' + (ab._reserved ? '(не используется)' : '(пусто)') + '</div>'; return; }
-      h += '<div class="npc-ab"><b style="color:' + rarColor(ab.rarity) + '">' + esc(ab.name) + '</b> <i>(' + esc(ab.rarity) + ')</i>' + abBody(ab) + '</div>';
+      if (ab._empty) { h += '<div class="npc2-ab empty">' + sn + ': — ' + (ab._reserved ? '(не используется)' : '(пусто)') + '</div>'; return; }
+      h += '<div class="npc2-ab"><span class="npc2-ab-name">' + esc(ab.name) + '</span> <i class="npc2-ab-rar">(' + esc(ab.rarity) + ')</i>' + abBody(ab) + '</div>';
     });
-    h += '<div class="npc-ab-title">⭐ Классовые ' + esc(d.abilities.label.toLowerCase()) + '</div>';
+    h += '<div class="npc2-ab-title">⭐ Классовые ' + esc(d.abilities.label.toLowerCase()) + '</div>';
     if (d.abilities.classAbilities.length > 0) {
       d.abilities.classAbilities.forEach(function (ab) {
         var man = ab._manual && !ab._milestone ? ' <span class="ab-man">✍ вручную</span>' : "";
-        h += '<div class="npc-ab class-ab"><b style="color:' + rarColor(ab.rarity) + '">' + esc(ab.name) + '</b> <i>(' + esc(ab.rarity) + ')</i>' + man + abBody(ab) + '</div>';
+        h += '<div class="npc2-ab class-ab"><span class="npc2-ab-name">' + esc(ab.name) + '</span> <i class="npc2-ab-rar">(' + esc(ab.rarity) + ')</i>' + man + abBody(ab) + '</div>';
       });
     } else {
-      h += '<div class="npc-ab empty">⭐ ' + (d.level >= 10 ? 'не найдены' : '— (до 10 ур.)') + '</div>';
+      h += '<div class="npc2-ab empty">⭐ ' + (d.level >= 10 ? 'не найдены' : '— (до 10 ур.)') + '</div>';
     }
     if (d.thresholdAb.length > 0) {
       d.thresholdAb.forEach(function (t) {
-        h += '<div class="npc-ab thr-ab">◈ ' + esc(t.stat) + ' ' + t.thr + ' — <b>«' + esc(t.name) + '»</b> <i>(' + esc(t.kind) + ')</i><br><span class="eq-detail">' + esc(t.text) + '</span></div>';
+        h += '<div class="npc2-ab thr-ab">◈ ' + esc(t.stat) + ' ' + t.thr + ' — <b>«' + esc(t.name) + '»</b> <i>(' + esc(t.kind) + ')</i><br><span class="eq-detail">' + esc(t.text) + '</span></div>';
       });
     }
-
-    // снаряжение
-    h += '<div class="ic-div"></div>';
-    h += '<div class="ic-combat">⚔️ ' + (d.weapon ? '<b style="color:' + rarColor(d.weapon.rarity) + '">' + esc(d.weapon.name) + '</b> <i>(' + esc(d.weapon.rarity) + ')</i> — ' + esc(d.displayDamage) + (d.weapon.weaponStats ? '<br><span class="eq-detail">' + esc(d.weapon.weaponStats) + '</span>' : "") : 'Безоружный (Драка): ' + esc(d.displayDamage)) + '</div>';
-    h += '<div class="ic-combat">🛡️ ' + (d.bodyArmor ? '<b style="color:' + rarColor(d.bodyArmor.rarity) + '">' + esc(d.bodyArmor.name) + '</b> <i>(' + esc(d.bodyArmor.rarity) + ')</i> — ' + esc(d.bodyArmor.armorBonus) : 'Без брони') + '</div>';
+    // снаряжение — карточки предметов с кнопкой PNG (как в гугл-генераторе)
+    h += '<div class="npc2-div"></div>';
+    h += '<div class="npc2-ab-title">🎒 Экипировка и инвентарь</div>';
+    if (d.weapon) {
+      h += '<div class="npc2-itemcard" style="border-color:' + rarColor(d.weapon.rarity) + '">' +
+        '⚔️ <span class="npc2-ab-name">' + esc(d.weapon.name) + '</span> <i class="npc2-ab-rar">(' + esc(d.weapon.rarity) + ')</i> — ' + esc(d.displayDamage) +
+        (d.weapon.weaponStats ? '<br><span class="eq-detail">' + esc(d.weapon.weaponStats) + '</span>' : "") +
+        '<button class="npc2-dl-btn" type="button">📷 PNG</button></div>';
+    } else {
+      h += '<div class="npc2-ab">⚔️ Безоружный (Драка): ' + esc(d.displayDamage) + '</div>';
+    }
+    if (d.bodyArmor) {
+      h += '<div class="npc2-itemcard" style="border-color:' + rarColor(d.bodyArmor.rarity) + '">' +
+        '🛡️ <span class="npc2-ab-name">' + esc(d.bodyArmor.name) + '</span> <i class="npc2-ab-rar">(' + esc(d.bodyArmor.rarity) + ')</i> — ' + esc(d.bodyArmor.armorBonus) +
+        '<button class="npc2-dl-btn" type="button">📷 PNG</button></div>';
+    } else {
+      h += '<div class="npc2-ab">🛡️ Без брони</div>';
+    }
     if (d.npcArtifacts.length > 0) {
       d.npcArtifacts.forEach(function (a) {
-        h += '<div class="npc-ab class-ab">✨ <b style="color:' + rarColor(a.rarity) + '">' + esc(a.name) + '</b> <i>(' + esc(a.rarity) + ', ' + esc(a.slot || "—") + ')</i>' +
+        h += '<div class="npc2-itemcard" style="border-color:' + rarColor(a.rarity) + '">' +
+          '✨ <span class="npc2-ab-name">' + esc(a.name) + '</span> <i class="npc2-ab-rar">(' + esc(a.rarity) + ', ' + esc(a.slot || "—") + ')</i>' +
           '<br><span class="eq-detail">' + esc(a.effectLabel) + ': ' + esc((a.ability && a.ability.found) ? (a.ability.name + ' — ' + a.ability.effect) : (a.effect || "—")) + '</span>' +
-          (a.damage ? '<br><span class="eq-detail">Урон: ' + esc(a.damage) + '</span>' : (a.characteristics && a.characteristics !== "—" ? '<br><span class="eq-detail">' + esc(a.characteristics) + '</span>' : "")) + '</div>';
+          (a.damage ? '<br><span class="eq-detail">Урон: ' + esc(a.damage) + '</span>' : (a.characteristics && a.characteristics !== "—" ? '<br><span class="eq-detail">' + esc(a.characteristics) + '</span>' : "")) +
+          '<button class="npc2-dl-btn" type="button">📷 PNG</button></div>';
       });
     }
     d.slotEquips.forEach(function (e) {
-      h += '<div class="npc-ab">• <b>' + esc(e.slot) + ':</b> <span style="color:' + rarColor(e.item.rarity) + '">' + esc(e.item.name) + '</span> <i>(' + esc(e.item.rarity) + ')</i>' +
-        (e.item.characteristics && e.item.characteristics !== "—" ? '<br><span class="eq-detail">' + esc(e.item.characteristics) + '</span>' : "") + '</div>';
+      h += '<div class="npc2-itemcard" style="border-color:' + rarColor(e.item.rarity) + '">' +
+        '• <b>' + esc(e.slot) + ':</b> <span style="color:' + rarColor(e.item.rarity) + '">' + esc(e.item.name) + '</span> <i class="npc2-ab-rar">(' + esc(e.item.rarity) + ')</i>' +
+        (e.item.characteristics && e.item.characteristics !== "—" ? '<br><span class="eq-detail">' + esc(e.item.characteristics) + '</span>' : "") +
+        '<button class="npc2-dl-btn" type="button">📷 PNG</button></div>';
     });
     if (d.extras.length > 0) {
-      h += '<div class="npc-ab">🎒 Инвентарь: ' + d.extras.map(function (i) { return esc(i.name) + ' <i>(' + esc(i.rarity) + ')</i>'; }).join("; ") + '</div>';
+      h += '<div class="npc2-ab">🎒 Инвентарь: ' + d.extras.map(function (i) { return esc(i.name) + ' <i>(' + esc(i.rarity) + ')</i>'; }).join("; ") + '</div>';
     }
-
     // награда
-    h += '<div class="ic-div"></div>';
-    h += '<div class="ic-combat">💎 Награда: ~' + d.xpReward + ' опыта' + (d.hasPearl ? ' • Жемчуг: ' + esc(d.pearlStr) + ' ОР' : ' • Жемчуга нет (до 10 ур.)') + '</div>';
-    h += '<button class="ic-png" type="button">📷 PNG</button>';
+    h += '<div class="npc2-xp"' + CE + '>💎 Награда: ~' + d.xpReward + ' опыта' + (d.hasPearl ? ' • Жемчуг: ' + esc(d.pearlStr) + ' ОР' : ' • Жемчуга нет (до 10 ур.)') + '</div>';
+    h += '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>';
     h += '</div>';
     return h;
   }
@@ -546,6 +638,36 @@
         " • способностей: " + (d.abilities.slots.filter(function (a) { return !a._empty; }).length + d.abilities.classAbilities.length) +
         " • предметов: " + d.allItems.length + " • артефактов: " + d.npcArtifacts.length + warnText;
       elCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // PNG у каждой карточки предмета/артефакта (делегирование — как в гугл-генераторе)
+    if (elCard) {
+      elCard.addEventListener("click", function (ev) {
+        var btn = ev.target.closest(".npc2-dl-btn");
+        if (!btn) return;
+        var cardEl = btn.closest(".npc2-itemcard");
+        if (!cardEl) return;
+        if (typeof window.html2canvas === "undefined") {
+          elStatus.textContent = "Библиотека PNG ещё не загрузилась — проверь интернет и обнови страницу.";
+          return;
+        }
+        btn.disabled = true;
+        var old = btn.textContent;
+        btn.textContent = "Готовим PNG…";
+        var nameEl = cardEl.querySelector(".npc2-ab-name");
+        var fname = ((nameEl ? nameEl.textContent : "предмет") || "предмет").replace(/["'«»]/g, "") + ".png";
+        window.html2canvas(cardEl, { backgroundColor: null, scale: 2 }).then(function (canvas) {
+          var link = document.createElement("a");
+          link.download = fname;
+          link.href = canvas.toDataURL("image/png");
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        }).finally(function () {
+          btn.disabled = false;
+          btn.textContent = old;
+        });
+      });
     }
 
     if (btnGo) btnGo.addEventListener("click", generate);
