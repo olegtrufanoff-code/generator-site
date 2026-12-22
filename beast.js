@@ -451,7 +451,8 @@
       btnPng.disabled = true;
       const old = btnPng.textContent;
       btnPng.textContent = "Готовим PNG…";
-      window.html2canvas(cardEl, { backgroundColor: null, scale: 2 }).then(function (canvas) {
+      window.html2canvas(cardEl, { backgroundColor: null, scale: 2, // v9.5: кнопка сохранения не попадает в PNG — удаляем её в клоне карточки
+        onclone: function (doc) { var b5 = doc.querySelectorAll("button.ic-png, button.npc2-dl-btn"); for (var i5 = 0; i5 < b5.length; i5++) { var w5 = b5[i5].closest(".npc2-btns") || b5[i5]; if (w5 && w5.parentNode) w5.parentNode.removeChild(w5); } } }).then(function (canvas) {
         const link = document.createElement("a");
         link.download = (elCard.dataset.bname || "зверь") + ".png";
         link.href = canvas.toDataURL("image/png");
