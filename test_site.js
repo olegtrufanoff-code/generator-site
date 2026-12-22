@@ -1,8 +1,8 @@
-// test_site.js — Node-проверка веб-порта «Системы Развития» (v9.2, монолит v8.62).
+// test_site.js — Node-проверка веб-порта «Системы Развития» (v9.3, монолит v8.62).
 // Загружает data.js + logic.js + app.js (зомби), beast-data.js + beast-seeds.js +
 // beast.js + npc-names.js (звери и имена NPC), items-seeds*.js + items-core*.js +
-// items.js (предметы), ability-*.js + art-* (артефакты) и npc-* (полный NPC)
-// одним скоупом и гоняет инварианты.
+// items.js (предметы), ability-*.js + art-* (артефакты), npc-* (полный NPC)
+// и ability.js (генератор умений) одним скоупом и гоняет инварианты.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -15,7 +15,7 @@ const abilityFiles = ["ability-um-b64.js", "ability-um-b642.js", "ability-um-b64
   "ability-dna-b64.js", "ability-dna-b642.js", "ability-dna-b643.js", "ability-dna-b644.js", "ability-dna-b645.js"];
 const artFiles = ["art-core1.js", "art-core2.js", "art-core3.js", "art-core4.js", "art-core5.js", "art-web.js"];
 const npcFiles = ["npc-core1.js", "npc-core2.js", "npc-core3.js", "npc-core4.js", "npc-core5.js", "npc-web.js", "npc.js"];
-const extraFiles = abilityFiles.concat(artFiles).concat(npcFiles);
+const extraFiles = abilityFiles.concat(artFiles).concat(npcFiles).concat(["ability.js"]);
 const src =
   fs.readFileSync(path.join(dir, "data.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "logic.js"), "utf8") + "\n" +
@@ -443,7 +443,7 @@ for (let iter = 0; iter < 400; iter++) {
 console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount);
 
 // ═══════════════════ ЛИСТЫ СПОСОБНОСТЕЙ (ability-*.js) ═══════════════════
-let artCount = 0, npcCount = 0;
+let artCount = 0, npcCount = 0, abCount = 0;
 {
   const rows = s => String(s || "").split("\n").filter(l => l.trim()).map(l => l.split("|").map(c => c.trim()));
   const um = rows(globalThis.UM_ABILITY_SEED), tech = rows(globalThis.TECH_ABILITY_SEED), dna = rows(globalThis.DNA_ABILITY_SEED);
@@ -525,6 +525,64 @@ let artCount = 0, npcCount = 0;
   console.log("NPC: " + npcCount + " (специализаций " + (specs["Магический"].length + specs["Технологический"].length + specs["Генетический"].length) + ")");
 }
 
-console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount);
+// ═══════════════════ ГЕНЕРАТОР УМЕНИЙ / ТЕХНОЛОГИЙ / ДНК (ability.js) ═══════════════════
+{
+  const buildPool = globalThis.ABILITY_BUILD_POOL, rollOne = globalThis.ABILITY_ROLL_ONE,
+        recFromRow = globalThis.ABILITY_REC_FROM_ROW, parseText = globalThis.ABILITY_PARSE_TEXT,
+        renderAbCard = globalThis.ABILITY_RENDER_CARD;
+  check(typeof buildPool === "function" && typeof rollOne === "function" && typeof parseText === "function", "ability.js: экспорты");
+  const allPool = buildPool(["Умения", "Технологии", "ДНК"]);
+  check(allPool.length === 721 + 685 + 1122, "умения: пул всех листов = 2528 (получено " + allPool.length + ")");
+  check(buildPool(["Умения"]).length === 721, "умения: пул «Умения» = 721");
+  check(buildPool(["Технологии"]).length === 685, "умения: пул «Технологии» = 685");
+  check(buildPool(["ДНК"]).length === 1122, "умения: пул «ДНК» = 1122");
+  const AB_RARS = ["Случайная", "Обычная", "Необычная", "Редкая", "Эпическая", "Легендарная", "Уникальная"];
+  let abNoFind = 0;
+  for (const src of ["все", "Умения", "Технологии", "ДНК"]) {
+    const pool = src === "все" ? allPool : buildPool([src]);
+    for (const rar of AB_RARS) for (const mile of ["все", "без", "вехи"]) {
+      for (let it = 0; it < 5; it++) {
+        const rec = rollOne(pool, rar, "Случайный", mile);
+        if (!rec) { abNoFind++; continue; }
+        abCount++;
+        check(rec.name && rec.rarity, "умение: имя/редкость");
+        if (rar !== "Случайная") check(rec.rarity.split(" (")[0].trim() === rar, "умение: базовый тир " + rar + " -> " + rec.rarity);
+        if (mile === "вехи") check(/при достижении \d{1,3} уровня/i.test(rec.rarity), "умение: только вехи -> " + rec.rarity);
+        if (mile === "без") check(!/при достижении \d{1,3} уровня/i.test(rec.rarity), "умение: без вех -> " + rec.rarity);
+        check(rec.explanation !== "", "умение: пояснение непустое");
+        check(rec.meta && rec.meta.badge && rec.meta.subLabel, "умение: метки источника");
+      }
+    }
+    // строгий класс (колонка C, как B5 листа-генератора)
+    const clsSet = {};
+    pool.forEach(r => { const c = String(r.cls || "").trim(); if (c) clsSet[c] = 1; });
+    const cls0 = Object.keys(clsSet)[0];
+    check(!!cls0, "умение: классы в пуле «" + src + "» найдены");
+    for (let it = 0; it < 10; it++) {
+      const rec = rollOne(pool, "Случайная", cls0, "все");
+      if (rec) check(rec.cls === cls0, "умение: строгий класс " + cls0 + " -> " + rec.cls);
+    }
+    check(rollOne(pool, "Уникальная", "Несуществующий-класс-XYZ", "все") === null, "умение: пустой фильтр -> null");
+  }
+  // карточка + сдвиг колонок (монолит 2498–2504) + parseSkillText (Вариант А)
+  const rec0 = rollOne(allPool, "Случайная", "Случайный", "все");
+  check(rec0 && renderAbCard(rec0).indexOf("zcard") !== -1 && renderAbCard(rec0).indexOf(rec0.name) !== -1, "умение: карточка рендерится");
+  const shifted = recFromRow({ name: "Тест сдвига", rarity: "Обычная", cls: "Тест",
+    desc: "Пояснение: А. Эффект: Б.", act: "X".repeat(31), dur: "15 секунд.", cast: "1 действие.", cd: "1 час.", source: "Умения" });
+  check(shifted.effect === "X".repeat(31) && shifted.activation === "15 секунд." && shifted.duration === "1 действие." && shifted.cast === "1 час." && shifted.cooldown === "—", "умение: сдвиг колонок как в монолите");
+  const normal = recFromRow({ name: "Тест нормы", rarity: "Редкая", cls: "Тест",
+    desc: "Пояснение: Огонь. Эффект: Горит.", act: "Потребляет 5 Духа.", dur: "10 секунд.", cast: "1 действие.", cd: "1 минута.", source: "Умения" });
+  check(normal.explanation === "Огонь" && normal.effect === "Горит", "умение: разрез «Пояснение/Эффект» (хвостовые точки отрезает монолит)");
+  check(normal.activation === "Потребляет 5 Духа." && normal.cooldown === "1 минута.", "умение: мета без сдвига");
+  const parsed = parseText("Книга умения: «Пламя»\nРедкость: Редкая\nПояснение: Огонь.\nЭффект: Горит.\nАктивация: Потребляет 5 Духа.\nДлительность действия: 10 секунд.\nВремя каста: 1 действие.\nОткат: 1 минута.\nКлассы: Пиромант");
+  check(parsed.title === "Пламя" && parsed.rarity === "Редкая" && parsed.classes === "Пиромант", "parseSkillText: заголовок/редкость/классы");
+  check(parsed.description === "Огонь." && parsed.effect === "Горит.", "parseSkillText: пояснение/эффект");
+  check(parsed.activation === "Потребляет 5 Духа." && parsed.cooldown === "1 минута.", "parseSkillText: мета");
+  const parsedDna = parseText("Сыворотка днк: «Хамелеон»\nРедкость: Необычная\nПояснение: Кожа меняет цвет.\nЭффект: Маскировка.\nВиды: Хамелеон");
+  check(parsedDna.itemType === "Сыворотка ДНК" && parsedDna.classLabel === "Виды" && parsedDna.title === "Хамелеон", "parseSkillText: ДНК-тип");
+  console.log("Умений: " + abCount + " (пул 2528; комбинаций фильтров без результата: " + abNoFind + ")");
+}
+
+console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount + ", умений " + abCount);
 if (failures > 0) { console.error("ПРОВАЛЕНО проверок: " + failures); process.exit(1); }
 console.log("ВСЕ ПРОВЕРКИ ЗЕЛЁНЫЕ");
