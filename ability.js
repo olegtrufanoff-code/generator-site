@@ -363,7 +363,8 @@
             btn.disabled = true;
             var old = btn.textContent;
             btn.textContent = "Готовим PNG…";
-            window.html2canvas(cardEl, { backgroundColor: null, scale: 2 }).then(function (canvas) {
+            window.html2canvas(cardEl, { backgroundColor: null, scale: 2, // v9.5: кнопка сохранения не попадает в PNG — удаляем её в клоне карточки
+              onclone: function (doc) { var b5 = doc.querySelectorAll("button.ic-png, button.npc2-dl-btn"); for (var i5 = 0; i5 < b5.length; i5++) { var w5 = b5[i5].closest(".npc2-btns") || b5[i5]; if (w5 && w5.parentNode) w5.parentNode.removeChild(w5); } } }).then(function (canvas) {
               var link = document.createElement("a");
               link.download = (made[idx].meta.filePrefix + "_" + String(made[idx].name).replace(/["'«»]/g, "")) + ".png";
               link.href = canvas.toDataURL("image/png");
