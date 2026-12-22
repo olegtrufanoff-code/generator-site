@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Система Развития — Портал генераторов (v9.3, монолит v8.62)</title>
-<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), предметы (951 база «Справочника» + расширения), полный генератор NPC и артефакты, генератор умений/технологий/ДНК (2528 способностей). Вкладки — как листы таблицы.">
+<title>Система Развития — Портал генераторов (v9.4, монолит v8.62)</title>
+<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), предметы (951 база «Справочника» + расширения), полный генератор NPC и артефакты, генератор умений/технологий/ДНК (2528 способностей). Вкладки — как листы таблицы, карточки — как в гугл-генераторе.">
 <style>
   :root {
     --bg: #121216;
@@ -59,63 +59,87 @@
   .card-slot { margin-top: 22px; }
   .card-slot[hidden] { display: none; }
 
-  /* ---------- Карточка (стиль таблицы) ---------- */
-  .zcard {
+  /* ---------- Карточка (единый размер и дизайн — как карточка гугл-генератора) ---------- */
+  /* Эталон — карточка NPC (.npc2, «точная копия карточки из гугл-генератора»):
+     ширина 640px, рамка 2px по цвету редкости/пути, радиус 14px, бейдж над
+     названием, серые стат-ячейки #f4f4f4, полная PNG-кнопка внизу карточки. */
+  .card-slot .zcard {
+    width: 640px; max-width: 100%;
+    margin: 0 auto 16px;
     background: var(--card-bg-gradient);
-    color: #26262e;
-    border: 1px solid var(--rarity-color);
-    border-radius: 16px;
-    box-shadow: 0 10px 34px var(--rarity-glow);
-    padding: 20px 20px 16px;
+    color: #1c1c1f;
+    border: 2px solid var(--rarity-color);
+    border-radius: 14px;
+    box-shadow: 0 4px 20px var(--rarity-glow);
+    padding: 24px 28px;
   }
-  .zhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .zname { font-size: 22px; font-weight: 800; color: var(--rarity-text-color); }
+  /* Заголовок зомби/зверя: бейдж редкости над названием — как на карточке гугл-генератора */
+  .zhead { display: flex; flex-direction: column-reverse; align-items: flex-start; }
+  .zname { font-size: 1.7rem; font-weight: bold; color: #121214; margin: 0 0 5px; line-height: 1.2; }
   .zrare {
-    font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+    display: inline-block; font-size: .78rem; font-weight: bold; padding: 5px 10px; border-radius: 4px;
+    text-transform: uppercase; letter-spacing: .3px;
     color: var(--rarity-text-color); background: var(--rarity-bg); border: 1px solid var(--rarity-color);
+    margin-bottom: 10px;
   }
-  .zsub { color: var(--rarity-text-color); opacity: .85; font-size: 13px; margin-top: 2px; }
-  .vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
-  .vital {
-    background: var(--rarity-bg); border: 1px solid var(--line); border-radius: 10px;
-    padding: 8px 10px; text-align: center; border-color: rgba(0,0,0,.08);
+  .zsub { color: #5e5e6e; font-size: .9rem; margin-bottom: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .chip {
+    width: 34px; height: 34px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+    font-weight: bold; font-size: 16px;
   }
-  .v-label { display: block; font-size: 11px; color: #66666f; font-weight: 600; }
-  .v-val { font-size: 17px; font-weight: 800; color: var(--rarity-text-color); }
-  .statgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-  .stat {
-    background: #ffffff; border: 1px solid rgba(0,0,0,.08); border-radius: 10px;
-    padding: 8px 6px; text-align: center;
+  .chip.lead { background: var(--rarity-bg); color: var(--rarity-text-color); border: 1px solid var(--rarity-color); }
+  .chip.supp { background: #f4f4f6; color: #5e5e6e; border: 1px solid #d6d6d6; }
+  .flavor { font-style: italic; color: #5e5e6e; font-size: .95rem; line-height: 1.45; margin: 8px 0 12px; }
+  .vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
+  .vital, .stat {
+    background: #f4f4f4; border: 1px solid #d6d6d6; border-radius: 10px;
+    padding: 9px 10px; text-align: center; min-width: 0;
   }
-  .stat-name { font-size: 11px; color: #66666f; font-weight: 600; }
-  .stat-val { font-size: 19px; font-weight: 800; color: #23232b; }
-  .stat-mod { font-size: 11px; color: #8a8a96; }
-  .section-title { font-weight: 800; color: var(--rarity-text-color); margin: 14px 0 6px; font-size: 15px; }
-  .abilities { font-size: 14px; }
-  .raw-table { margin-top: 12px; font-size: 13px; }
+  .v-label, .stat-name { display: block; font-size: .66rem; color: #8a8a96; font-weight: bold; text-transform: uppercase; letter-spacing: .3px; }
+  .v-val, .stat-val { display: block; font-size: 1.08rem; font-weight: bold; color: #121214; margin-top: 2px; }
+  .stat-mod { display: block; font-size: .74rem; color: var(--rarity-text-color); margin-top: 2px; }
+  .statgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+  .immunity-line { font-size: .85rem; color: #5e5e6e; margin: 10px 0; }
+  .mut-box {
+    background: #f6f6f6; border-left: 3px solid var(--rarity-color); border-radius: 0 10px 10px 0;
+    padding: 10px 12px; margin: 10px 0; font-size: .86rem; line-height: 1.45; color: #1c1c1f;
+  }
+  .unique-box {
+    background: var(--rarity-bg); border: 1px dashed var(--rarity-color); border-radius: 10px;
+    padding: 10px 12px; margin: 10px 0;
+  }
+  .unique-box .u-title { font-weight: bold; color: var(--rarity-text-color); font-size: .9rem; margin-bottom: 4px; }
+  .unique-box .u-text { font-size: .85rem; color: #1c1c1f; line-height: 1.45; }
+  .unique-box.empty { background: #f6f6f6; border-color: #d6d6d6; color: #8a8a96; font-style: italic; font-size: .85rem; }
+  .section-title { font-weight: bold; color: var(--rarity-text-color); margin: 12px 0 8px; font-size: .95rem; }
+  .abilities { font-size: .86rem; line-height: 1.5; color: #1c1c1f; }
+  .skills-line, .reward-line { font-size: .9rem; color: #1c1c1f; margin: 8px 0; }
+  .raw-table { margin-top: 12px; font-size: .8rem; }
   .raw-table summary { cursor: pointer; color: #66666f; }
   .raw-table table { width: 100%; border-collapse: collapse; margin-top: 8px; }
   .raw-table td { border: 1px solid rgba(0,0,0,.1); padding: 5px 8px; vertical-align: top; }
   .raw-table td:first-child { font-weight: 700; white-space: nowrap; color: var(--rarity-text-color); }
 
-  /* ---------- Карточка предмета (.icard v7.7 на классах сайта) ---------- */
+  /* ---------- Карточка предмета (.icard v7.7 — единый дизайн карточки таблицы) ---------- */
   .ic-rar {
     display: inline-block; background: var(--rarity-bg); color: var(--rarity-text-color);
-    border: 1px solid var(--rarity-color); padding: 3px 8px; font-size: 11px; font-weight: 800;
-    border-radius: 4px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px;
+    border: 1px solid var(--rarity-color); padding: 5px 10px; font-size: .78rem; font-weight: bold;
+    border-radius: 4px; text-transform: uppercase; letter-spacing: .3px; margin-bottom: 10px;
   }
-  .ic-level { font-size: 12px; font-weight: 600; color: #8a8a96; margin: 2px 0 4px; }
-  .ic-div { height: 1px; background: rgba(0,0,0,.08); margin: 12px 0; }
-  .ic-desc { font-style: italic; color: #5e5e6e; font-size: 14px; margin-bottom: 12px; line-height: 1.4; }
-  .ic-combat { font-size: 15px; font-weight: 700; color: #b58900; margin: 6px 0; }
-  .ic-stats { font-size: 12.5px; color: #5e5e6e; margin: 2px 0 8px; line-height: 1.35; font-weight: normal; }
-  .ic-char { font-size: 14px; color: #121214; margin-top: 8px; font-weight: 600; }
+  .ic-level { font-size: .78rem; color: #8a8a96; margin: 0 0 4px; }
+  .ic-div { height: 1px; background: rgba(0,0,0,.08); margin: 14px 0; }
+  .ic-desc { font-style: italic; color: #5e5e6e; font-size: .95rem; margin-bottom: 12px; line-height: 1.45; }
+  .ic-combat { font-size: 1rem; font-weight: bold; color: #b58900; margin: 6px 0; }
+  .ic-stats { font-size: .8rem; color: #5e5e6e; margin: 2px 0 8px; line-height: 1.35; font-weight: normal; }
+  .ic-char { font-size: .9rem; color: #121214; margin-top: 8px; font-weight: bold; }
   .ic-png {
-    margin-top: 14px; background: var(--rarity-bg); color: var(--rarity-text-color);
-    border: 1px solid var(--rarity-color); border-radius: 8px; padding: 8px 12px;
-    font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit;
+    display: block; width: 100%; margin-top: 15px;
+    background: var(--rarity-bg); color: var(--rarity-text-color);
+    border: 1px solid var(--rarity-color); border-radius: 6px; padding: 10px;
+    font-size: .85rem; font-weight: bold; cursor: pointer; font-family: inherit; text-align: center;
   }
-  .ic-png:hover { background: var(--rarity-color); color: #ffffff; }
+  .ic-png:hover { filter: brightness(.97); }
   .ic-png:disabled { opacity: .6; cursor: wait; }
 
   /* ---------- Инфо-блоки (структура листов) ---------- */
@@ -147,8 +171,8 @@
     padding: 9px 12px; margin-top: 8px; font-size: 15px;
   }
 
-  /* ---------- Карточка NPC и артефакта (ядро v8.62) ---------- */
-  .npccard, .artcard { border-top: 3px solid var(--accent, #7b1fa2); }
+  /* ---------- Карточка NPC и артефакта ---------- */
+  /* Рамка карточек задаётся общим правилом .card-slot .zcard (2px, цвет редкости/пути). */
   .npccard .npc-stats {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
     gap: 6px; margin: 10px 0;
@@ -170,8 +194,8 @@
   .npccard .skill-pill b { color: #b58900; }
   .npccard .skill-pill i { color: #8a8a96; font-style: normal; font-size: 11px; }
   .npccard .npc-ab, .artcard .ic-ab {
-    background: rgba(0,0,0,.035); border: 1px solid rgba(0,0,0,.12); border-radius: 8px;
-    padding: 8px 10px; margin: 6px 0; font-size: 13px; line-height: 1.45; color: #26262e;
+    background: #f6f6f6; border-radius: 10px;
+    padding: 10px 12px; margin: 6px 0; font-size: .86rem; line-height: 1.45; color: #1c1c1f;
   }
   .npccard .npc-ab.empty, .npc-ab.thr-ab { color: #66666f; }
   .npccard .npc-ab.class-ab { border-left: 3px solid #e6b84c; }
@@ -187,14 +211,24 @@
   .artcard .ic-ab .ic-ab-rar { opacity: .65; }
   .artcard .ic-meta {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-    gap: 6px; margin: 8px 0;
+    gap: 10px; margin: 10px 0;
   }
   .artcard .ic-meta div {
-    background: rgba(0,0,0,.045); border: 1px solid rgba(0,0,0,.12); border-radius: 8px;
-    padding: 6px 8px; font-size: 12px; color: #26262e;
+    background: #f4f4f4; border: 1px solid #d6d6d6; border-radius: 10px;
+    padding: 9px 10px; font-size: .8rem; color: #1c1c1f;
   }
-  .artcard .ic-meta span { display: block; color: #66666f; font-size: 10.5px; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 2px; }
+  .artcard .ic-meta span { display: block; color: #8a8a96; font-size: .66rem; text-transform: uppercase; letter-spacing: .3px; margin-bottom: 2px; font-weight: bold; }
   .npccard .npc-ab b, .artcard .ic-ab b { color: #121214; }
+
+  /* ---------- Карточка умения (.abcard): мета-ячейки и эффект-блок — как в карточке
+     гугл-генератора. Правила ability.js инжектятся позже, поэтому поверх — !important. ---------- */
+  .card-slot .abcard .ab-block { background: #f6f6f6 !important; padding: 10px 12px !important; border-radius: 0 10px 10px 0 !important; margin: 10px 0 !important; font-size: .86rem !important; }
+  .card-slot .abcard .ab-block-lbl { color: #8a8a96 !important; font-size: .66rem !important; letter-spacing: .3px !important; margin-bottom: 4px !important; }
+  .card-slot .abcard .ab-block-val { color: #1c1c1f !important; line-height: 1.45 !important; }
+  .card-slot .abcard .ab-meta { gap: 10px !important; margin-top: 10px !important; font-size: .8rem !important; }
+  .card-slot .abcard .ab-meta > div { background: #f4f4f4 !important; border: 1px solid #d6d6d6 !important; padding: 9px 10px !important; border-radius: 10px !important; }
+  .card-slot .abcard .ab-meta span { color: #8a8a96 !important; font-size: .66rem !important; letter-spacing: .3px !important; margin-bottom: 2px !important; }
+  .card-slot .abcard .ab-lock { color: #b58900 !important; font-size: .75rem !important; }
 
   /* ---------- Вкладки-«листы» (как в таблице) ---------- */
   .tabbar {
@@ -226,7 +260,8 @@
   @media (max-width: 640px) {
     .panel { grid-template-columns: 1fr; }
     .vitals, .statgrid { grid-template-columns: repeat(2, 1fr); }
-    .zname { font-size: 19px; }
+    .zname { font-size: 1.35rem; }
+    .card-slot .zcard { padding: 18px 16px; }
     .tab { padding: 8px 12px; font-size: 13px; }
   }
 </style>
@@ -772,6 +807,45 @@
     var initial = (location.hash || "#zombie").replace("#", "");
     var names = ["zombie", "beast", "npc", "items", "artifacts", "abilities", "guide"];
     show(names.indexOf(initial) !== -1 ? initial : "zombie");
+  })();
+
+  // v9.4: единые карточки — кнопка «📷 Скачать PNG» на каждой карточке генераторов.
+  // Карточки рисуют генераторы, кнопка дорисовывается дозором (MutationObserver):
+  // у зомби и зверя она добавляется, у предметов/артефактов/умений — переименовывается
+  // в единый формат; клик на карточках зомби/зверя делегируется кнопке панели
+  // (у NPC, предметов, артефактов и умений своя обработка клика уже встроена).
+  (function () {
+    function decorate(slotId) {
+      var slot = document.getElementById(slotId);
+      if (!slot) return;
+      var fix = function () {
+        var cards = slot.querySelectorAll(".zcard");
+        for (var i = 0; i < cards.length; i++) {
+          var b = cards[i].querySelector("button.ic-png");
+          if (!b) {
+            b = document.createElement("button");
+            b.type = "button";
+            b.className = "ic-png";
+            cards[i].appendChild(b);
+          }
+          if (b.textContent !== "\uD83D\uDCF7 Скачать PNG") b.textContent = "\uD83D\uDCF7 Скачать PNG";
+        }
+      };
+      new MutationObserver(fix).observe(slot, { childList: true });
+      fix();
+    }
+    ["cardSlot", "beastCardSlot", "itemsCardSlot", "artCardSlot", "abCardSlot"].forEach(decorate);
+    function wirePng(slotId, panelBtnId) {
+      var slot = document.getElementById(slotId);
+      var pbtn = document.getElementById(panelBtnId);
+      if (!slot || !pbtn) return;
+      slot.addEventListener("click", function (ev) {
+        var t = ev.target;
+        if (t && t.closest && t.closest("button.ic-png")) pbtn.click();
+      });
+    }
+    wirePng("cardSlot", "btnPng");
+    wirePng("beastCardSlot", "btnBeastPng");
   })();
 </script>
 </body>
