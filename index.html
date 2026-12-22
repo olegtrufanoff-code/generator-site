@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Система Развития — Портал генераторов (v9.2, монолит v8.62)</title>
-<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), предметы (951 база «Справочника» + расширения), полный генератор NPC и артефакты (2528 способностей с листов «Умения»/«Технологии»/«ДНК»). Вкладки — как листы таблицы.">
+<title>Система Развития — Портал генераторов (v9.3, монолит v8.62)</title>
+<meta name="description" content="Веб-портал генераторов «Системы Развития» v8.62: зомби (буквенный код), стихийные животные (1000 видов, 24 стихии), предметы (951 база «Справочника» + расширения), полный генератор NPC и артефакты, генератор умений/технологий/ДНК (2528 способностей). Вкладки — как листы таблицы.">
 <style>
   :root {
     --bg: #121216;
@@ -554,6 +554,75 @@
     </div>
   </section>
 
+  <!-- ================= ВКЛАДКА: УМЕНИЯ / ТЕХНОЛОГИИ / ДНК ================= -->
+  <section class="tabpage" id="page-abilities">
+    <p class="tab-note">Генератор умений / технологий / ДНК (v8.62 · листы 721 + 685 + 1122 строк) · <span class="badge ok">✅ перенесён</span></p>
+    <div class="panel" style="margin-top:0">
+      <div class="field">
+        <label for="abSource">Лист-источник</label>
+        <select id="abSource">
+          <option value="все" selected>Все листы (2528 строк)</option>
+          <option value="Умения">Умения — Магический путь (721)</option>
+          <option value="Технологии">Технологии — Технологический путь (685)</option>
+          <option value="ДНК">ДНК — Генетический путь (1122)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="abRar">Редкость умения</label>
+        <select id="abRar">
+          <option selected>Случайная</option>
+          <option>Обычная</option><option>Необычная</option><option>Редкая</option>
+          <option>Эпическая</option><option>Легендарная</option><option>Уникальная</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="abCls">Класс умения</label>
+        <select id="abCls"><option selected>Случайный</option></select>
+      </div>
+      <div class="field">
+        <label for="abMile">Вехи 25/50</label>
+        <select id="abMile">
+          <option value="все" selected>Все строки</option>
+          <option value="без">Только без вех</option>
+          <option value="вехи">Только вехи</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="abCount">Сколько (1–10)</label>
+        <input id="abCount" type="number" min="1" max="10" value="1">
+      </div>
+      <div class="btns">
+        <button class="go" id="btnAbGo">Сгенерировать умение</button>
+        <span class="status" id="abStatus"></span>
+      </div>
+    </div>
+    <div class="card-slot" id="abCardSlot" hidden></div>
+    <div class="info-card">
+      <h2>Вариант А: умение из текста</h2>
+      <p>Вставьте текст умения, как в листе «Генератор Умений» (ячейка B4): первая строка — название, дальше поля «Редкость:», «Пояснение:», «Эффект:», «Активация:», «Длительность действия:», «Время каста:», «Откат:», «Классы:». Парсер монолита <code>parseSkillText</code> — дословный.</p>
+      <div class="field" style="margin-top:8px">
+        <textarea id="abTextIn" rows="9" style="width:100%;box-sizing:border-box;background:#17171d;color:#e8e8f0;border:1px solid var(--line);border-radius:10px;padding:10px;font-family:inherit;font-size:13px" placeholder="Книга умения: «Обгон времени»
+Редкость: Легендарная
+Пояснение: Вы двигаетесь настолько быстро, что время вокруг вас замедляется.
+Эффект: До конца действия вы совершаете на одну атаку больше…
+Активация: Потребляет 10 единиц Выносливости.
+Длительность действия: 15 секунд.
+Время каста: 1 действие.
+Откат: 1 час.
+Классы: Акселератор"></textarea>
+      </div>
+      <div class="btns"><button class="go" id="btnAbText">Собрать умение из текста</button></div>
+    </div>
+    <div class="info-card">
+      <h2>Сундук Умений (последние генерации)</h2>
+      <ul class="menu-list" id="abChestList"><li>— пока пусто —</li></ul>
+    </div>
+    <div class="info-card">
+      <h2>Как работает (монолит v8.62, дословно)</h2>
+      <p>Ролл «из таблицы» — адаптация <code>tableSkillRollOne</code> (монолит 2433–2517): строки листов «Умения»/«Технологии»/«ДНК» (Название|Редкость|Классы|Описание|Активация|Длительность|Время каста|Откат), равновероятный выбор среди подходящих, разрез описания на «Пояснение» и «Эффект», сдвиг колонок, если в «Активацию» попал длинный текст эффекта (&gt;30 символов без «потребляет/требует» — правило монолита). Редкость фильтруется по базовому тиру: «Редкая (Классовое, при достижении 25 уровня)» — это «Редкая» с вехой (система v7.14/v8.19 читает метку уровня так же); переключатель «Вехи 25/50» отделяет классовые умения с меткой уровня, на карточке они помечаются «доступно с N ур.». Класс — колонка C листа, строгое совпадение (как B5 листа-генератора). Пакет 1–10 — веб-аналог блока «Пакет» v8.39. «Из текста» — Вариант А монолита. Карточки — как в диалоге таблицы: бейдж «🔮 Книга умения»/«🦾 Технология»/«🧬 ДНК Мутация», сабзаголовок «Классы»/«Спецификация модели»/«Категория вида», эффект-блок, мета-сетка Активация/Откат/Каст/Длительность; технологии — «фиксированный» техно-стиль (#607d8b), умения и ДНК — цвет редкости. У каждой карточки кнопка PNG; генерации попадают в «Сундук Умений» (память страницы, как у «Сундука Артефактов»).</p>
+    </div>
+  </section>
+
   <!-- ================= ВКЛАДКА: СПРАВОЧНИК ================= -->
   <section class="tabpage" id="page-guide">
     <p class="tab-note">Карта таблицы: каждый лист таблицы → его вкладка на сайте и статус переноса.</p>
@@ -571,8 +640,8 @@
           <tr><td>Генератор NPC</td><td>NPC: пути, специализации, способности, снаряжение</td><td>вкладка «🧑 NPC» (полный генератор)</td><td><span class="badge ok">✅ перенесён (v8.62)</span></td></tr>
           <tr><td>Генератор предметов</td><td>Предметы по путям: основы, редкости, карточки</td><td>вкладка «🎒 Предметы»</td><td><span class="badge soon">данные в коде — порт готовится</span></td></tr>
           <tr><td>Сундук Артефактов</td><td>Артефакты: вложенные способности, слоты, синергии</td><td>вкладка «✨ Артефакты»</td><td><span class="badge ok">✅ перенесён (v8.62)</span></td></tr>
-          <tr><td>Умения / Генератор Умений</td><td>Умения из текста и из таблицы, Сундук Умений</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
-          <tr><td>ДНК · Технологии</td><td>Мутации и технологии (видовые/моделевые способности)</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
+          <tr><td>Умения / Генератор Умений</td><td>Умения из текста и из таблицы, Сундук Умений</td><td>вкладка «🔮 Умения» (ролл + «из текста» + сундук)</td><td><span class="badge ok">✅ перенесён</span></td></tr>
+          <tr><td>ДНК · Технологии</td><td>Мутации и технологии (видовые/моделевые способности)</td><td>ролл — вкладка «🔮 Умения», источники «Технологии»/«ДНК»</td><td><span class="badge ok">✅ ролл перенесён</span></td></tr>
           <tr><td>Локации · События · Ингредиенты · Лут</td><td>Локации/аномалии, события, ингредиенты, лут в локации</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
           <tr><td>Синергия · Оружие · Расчёт опыта</td><td>Служебные листы: синергии, профили оружия, формулы ОР</td><td>—</td><td><span class="badge soon">в очереди</span></td></tr>
         </table>
@@ -636,6 +705,7 @@
   <button class="tab" data-tab="npc"><span class="ico">🧑</span> NPC</button>
   <button class="tab" data-tab="items"><span class="ico">🎒</span> Предметы</button>
   <button class="tab" data-tab="artifacts"><span class="ico">✨</span> Артефакты</button>
+  <button class="tab" data-tab="abilities"><span class="ico">🔮</span> Умения</button>
   <button class="tab" data-tab="guide"><span class="ico">📖</span> Справочник</button>
 </nav>
 
@@ -684,6 +754,7 @@
 <script src="npc-core5.js"></script>
 <script src="npc-web.js"></script>
 <script src="npc.js"></script>
+<script src="ability.js"></script>
 <script>
   // Переключение вкладок-листов + хэш в адресе (#zombie, #beast, ...)
   (function () {
@@ -699,7 +770,7 @@
       t.addEventListener("click", function () { show(t.dataset.tab); });
     });
     var initial = (location.hash || "#zombie").replace("#", "");
-    var names = ["zombie", "beast", "npc", "items", "artifacts", "guide"];
+    var names = ["zombie", "beast", "npc", "items", "artifacts", "abilities", "guide"];
     show(names.indexOf(initial) !== -1 ? initial : "zombie");
   })();
 </script>
