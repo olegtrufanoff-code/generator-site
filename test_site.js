@@ -13,7 +13,7 @@ const itemsFiles = ["items-seeds.js", "items-seeds2.js", "items-seeds3.js", "ite
 const abilityFiles = ["ability-um-b64.js", "ability-um-b642.js", "ability-um-b643.js", "ability-um-b644.js",
   "ability-tech-b64.js", "ability-tech-b642.js", "ability-tech-b643.js", "ability-tech-b644.js",
   "ability-dna-b64.js", "ability-dna-b642.js", "ability-dna-b643.js", "ability-dna-b644.js", "ability-dna-b645.js"];
-const artFiles = ["art-core1.js", "art-core2.js", "art-core3.js", "art-core4.js", "art-core5.js", "art-web.js"];
+const artFiles = ["art-core1.js", "art-core2.js", "art-core3.js", "art-core4.js", "art-core5.js", "art-web.js", "art.js"];
 const npcFiles = ["npc-core1.js", "npc-core2.js", "npc-core3.js", "npc-core4.js", "npc-core5.js", "npc-web.js", "npc.js"];
 const extraFiles = abilityFiles.concat(artFiles).concat(npcFiles).concat(["ability.js"]);
 const src =
@@ -487,6 +487,64 @@ let artCount = 0, npcCount = 0, abCount = 0;
     check(html.indexOf("rarity-badge") !== -1 && html.indexOf(art.name) !== -1, "карточка артефакта " + i);
   }
   console.log("Артефактов: " + artCount + " (баз " + bases.length + ")");
+}
+
+// ═══════════════════ v9.5: УНИКАЛЬНЫЕ АРТЕФАКТЫ + minRar ОРУЖИЯ ═══════════════════
+{
+  const UP = globalThis.ART_UNIQUE_POOL;
+  check(UP && UP.length >= 9, "пул уникальных артефактов мал: " + (UP && UP.length));
+  check(UP.every(u => u.base && u.path && u.slot && u.desc && u.ability && u.ability.name && u.ability.effect),
+        "уникальные: битые записи пула");
+  const PATHS = ["Магический", "Технологический", "Генетический"];
+  const rowsOf = s => String(s || "").split("\n").filter(l => l.trim()).map(l => l.split("|").map(c => c.trim()));
+  const listNames = new Set([].concat(rowsOf(globalThis.UM_ABILITY_SEED), rowsOf(globalThis.TECH_ABILITY_SEED), rowsOf(globalThis.DNA_ABILITY_SEED)).map(r => r[0]));
+  check(UP.every(u => !listNames.has(u.ability.name)), "уникальные: имя способности есть в листах");
+  for (let iu = 0; iu < 12; iu++) {
+    const art = ART_GENERATE_ONE("Уникальная", PATHS[iu % 3], "");
+    check(art.unique === true && art.rarity === "Уникальная", "закрепили «Уникальная» — артефакт не из пула");
+    check(art.ability && art.ability.found && art.ability.rarity === "Уникальная", "уникальный: способность не найдена");
+    check(UP.some(u => u.ability.name === art.ability.name), "уникальный: имя вне пула: " + art.ability.name);
+    check(art.path === PATHS[iu % 3], "уникальный: путь не совпал");
+    const html = _artifactCardInnerHtml(art);
+    check(html.indexOf("Уникальная") !== -1 && html.indexOf(art.ability.name) !== -1, "уникальный: карточка");
+  }
+  // шанс 8% на «Любой»: из 400 должно встретиться разумное число
+  let uniqHits = 0;
+  for (let iu2 = 0; iu2 < 400; iu2++) if (ART_GENERATE_ONE("Любая", "", "").unique) uniqHits++;
+  check(uniqHits >= 2 && uniqHits <= 90, "шанс уникальных странно: " + uniqHits + "/400");
+  // закреплённая другая редкость — пул не работает
+  for (let iu3 = 0; iu3 < 20; iu3++) check(ART_GENERATE_ONE("Редкая", "", "").unique !== true, "«Редкая» дала уникальный артефакт");
+  // minRar: редкость оружия-артефакта не ниже порога профиля (перенос v7.16)
+  const RAR6 = ["Обычная", "Необычная", "Редкая", "Эпическая", "Легендарная", "Уникальная"];
+  let wpnChecked = 0;
+  for (let iw = 0; iw < 240; iw++) {
+    const inputs = _resolveGenerationInputs(RAR6[iw % 6], "Технологический", "Руки (Оружие)");
+    const ability = _pickAbilityForArtifact(inputs.path, inputs.rarity, [], inputs.rarityPinned);
+    const art = _rollArtifactCore(inputs, ability, null);
+    art.ability = art.abilitySwap || ability;
+    if (!art.isWeapon) continue;
+    wpnChecked++;
+    const profA = _weaponProfile(art.baseName || art.name);
+    const profB = itWeaponProfile(art.baseName || art.name);
+    const minR = Math.max((profA && profA.minRar) || 0, (profB && profB.minRar) || 0);
+    check(RAR6.indexOf(art.rarity) >= minR, "оружие ниже minRar: " + art.name + " (" + art.rarity + " < " + RAR6[minR] + ")");
+    check(!art.ability.found || art.ability.rarity === art.rarity || inputs.rarityPinned, "minRar: пара рассинхронилась: " + art.name);
+  }
+  check(wpnChecked > 20, "minRar: мало оружия в прогоне: " + wpnChecked);
+  // лазерная винтовка (кейс хозяина) ни разу не Обычная — стемы строго
+  // из семейств с minRar в каноне (лазерный ПИСТОЛЕТ и гранаты — без порога)
+  let laser = 0;
+  for (let il = 0; il < 400; il++) {
+    const inputs = _resolveGenerationInputs("Обычная", "Технологический", "Руки (Оружие)");
+    const ability = _pickAbilityForArtifact(inputs.path, inputs.rarity, [], true);
+    const art = _rollArtifactCore(inputs, ability, null);
+    if (/лазерная винтовк|плазменная винтовк|лазерная пушк|тяжел|снайперск|штурмов|пулемёт|пулемет|гаусс|тесла|гравипушк/i.test(art.name)) {
+      laser++;
+      check(art.rarity !== "Обычная", "сильное оружие при Обычной: " + art.name);
+    }
+  }
+  check(laser > 0, "minRar: ни одного сильного оружия в прогоне");
+  console.log("v9.5: уникальные (пул " + UP.length + ", шанс-попаданий " + uniqHits + "/400), оружие minRar-проверено " + wpnChecked + ", сильных кейсов " + laser);
 }
 
 // ═══════════════════ ПОЛНЫЙ ГЕНЕРАТОР NPC (npc-*) ═══════════════════
