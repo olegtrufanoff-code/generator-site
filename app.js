@@ -243,9 +243,10 @@
     const pearlDP = calcZombiePearlDP(levelVal, rarityMultiplier);
     const pearlStr = formatDP(pearlDP);
 
-    // v9.7: шкалы-трекеры ресурсов — отмечать траты кликом
-    const stamPool = Math.max(1, modE);   // Е: пул = мод. Выносливости (минимум 1)
-    const necroPool = stats.N;            // Н: пул = значение Некроэнергии
+    // v9.8: шкалы-трекеры ресурсов — как у NPC: пул = ПОЛНОЕ значение стата
+    // (Н = Некроэнергия, Е = Выносливость); траты отмечаются кликом
+    const stamPool = Math.max(1, stats.E); // Е: полный стат Выносливости (как у NPC)
+    const necroPool = stats.N;             // Н: пул = значение Некроэнергии
 
     const resultRows = [
       ["Имя:", zombieName],
@@ -271,12 +272,19 @@
       ["Жемчуг Развития (ОР):", hasPearl ? pearlStr + " ОР (" + levelVal + " × " + rarityCoeff + ")" : "— (до 10 ур.)"]
     ];
 
-    // --- Стиль карточки по редкости ---
-    let styleVars = "--rarity-color: #7e7e8e; --rarity-glow: rgba(126, 126, 142, 0.2); --rarity-bg: #e4e4e9; --rarity-text-color: #4e4e5a; --card-bg-gradient: linear-gradient(135deg, #ffffff 0%, #f4f4f6 100%);";
-    if (rarity === "Необычный") styleVars = "--rarity-color: #2e7d32; --rarity-glow: rgba(46, 125, 50, 0.2); --rarity-bg: #e8f5e9; --rarity-text-color: #1b5e20; --card-bg-gradient: linear-gradient(135deg, #ffffff 75%, #edf7ed 100%);";
-    else if (rarity === "Редкий") styleVars = "--rarity-color: #1565c0; --rarity-glow: rgba(21, 101, 192, 0.2); --rarity-bg: #e3f2fd; --rarity-text-color: #0d47a1; --card-bg-gradient: linear-gradient(135deg, #ffffff 75%, #e8f4fd 100%);";
-    else if (rarity === "Эпический") styleVars = "--rarity-color: #7b1fa2; --rarity-glow: rgba(123, 31, 162, 0.25); --rarity-bg: #f3e5f5; --rarity-text-color: #4a148c; --card-bg-gradient: linear-gradient(135deg, #ffffff 70%, #f3e8fd 100%);";
-    else if (rarity === "Легендарный") styleVars = "--rarity-color: #e65100; --rarity-glow: rgba(230, 81, 0, 0.3); --rarity-bg: #fff3e0; --rarity-text-color: #e65100; --card-bg-gradient: linear-gradient(135deg, #ffffff 65%, #fef3e0 100%);";
+    // --- Стиль карточки по редкости (v9.8: переменные и акцента, и редкости —
+    //     единый набор листа NPC; гамма прежняя) ---
+    const RAR_THEMES = {
+      "Обычный":     { c: "#7e7e8e", g: "rgba(126,126,142,.2)", b: "#e4e4e9", t: "#4e4e5a", grad: "linear-gradient(135deg,#ffffff 0%,#f4f4f6 100%)" },
+      "Необычный":   { c: "#2e7d32", g: "rgba(46,125,50,.2)",   b: "#e8f5e9", t: "#1b5e20", grad: "linear-gradient(135deg,#ffffff 75%,#edf7ed 100%)" },
+      "Редкий":      { c: "#1565c0", g: "rgba(21,101,192,.2)",  b: "#e3f2fd", t: "#0d47a1", grad: "linear-gradient(135deg,#ffffff 75%,#e8f4fd 100%)" },
+      "Эпический":   { c: "#7b1fa2", g: "rgba(123,31,162,.25)", b: "#f3e5f5", t: "#4a148c", grad: "linear-gradient(135deg,#ffffff 70%,#f3e8fd 100%)" },
+      "Легендарный": { c: "#e65100", g: "rgba(230,81,0,.3)",    b: "#fff3e0", t: "#e65100", grad: "linear-gradient(135deg,#ffffff 65%,#fef3e0 100%)" }
+    };
+    const th = RAR_THEMES[rarity] || RAR_THEMES["Обычный"];
+    const styleVars = "--accent:" + th.c + "; --accent-glow:" + th.g + "; --accent-bg:" + th.b + "; --accent-text:" + th.t +
+      "; --rarity-color:" + th.c + "; --rarity-glow:" + th.g + "; --rarity-bg:" + th.b + "; --rarity-text-color:" + th.t +
+      "; --card-bg-gradient:" + th.grad + ";";
 
     let codeChips = "";
     for (let l of ZOMBIE_LETTERS_LIST) {
@@ -304,6 +312,7 @@
       hp: hp, pz: pz, speed: speed, initiative: initiative, infectionSS: infectionSS,
       uniqueCardHtml: uniqueCardHtml, mutBlockHtml: mutBlockHtml,
       abilitiesTextHtml: abilitiesTextHtml, abilitiesTextRaw: abilitiesTextRaw, uniqueRaw: uniqueRaw,
+      abilitiesHtml: abilities, // v9.8: массив способностей — каждый в своём блоке .npc2-ab
       xpReward: xpReward, pearlCardStr: pearlCardStr, hasPearl: hasPearl, pearlStr: pearlStr,
       styleVars: styleVars, resultRows: resultRows, mutRaw: mutRaw
     };
@@ -319,6 +328,8 @@
   }
 
   function renderCard(d) {
+    (globalThis.NPC_ENSURE_CARD_STYLE || function () {})(); // v9.8: CSS листа NPC
+    const CE = ' contenteditable="true" spellcheck="false"';
     const STAT_ORDER = [
       ["P", "Сила"], ["D", "Ловкость"], ["I", "Интеллект"], ["H", "Стойкость"],
       ["S", "Восприятие"], ["V", "Живучесть"], ["E", "Выносливость"], ["N", "Некроэнергия"],
@@ -331,34 +342,43 @@
       const modTxt = (mod >= 0 ? "+" : "−") + Math.abs(mod);
       statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + modTxt + '</div><div class="stat-mod">' + d.stats[s[0]] + '</div></div>';
     }
-
-    // v9.6: строка «Таблица результатов» с карточки убрана (лишняя)
+    // v9.8: карточка в ДИЗАЙНЕ ЛИСТА NPC (npc2): бейдж над именем, пилюли
+    // навыков, блоки способностей, плашка награды и PNG-кнопка — как у NPC
+    const skDeg = function (b) { return b >= 15 ? "Эксперт" : (b >= 10 ? "Опытный" : "Обученный"); };
+    let skillPills = "";
+    d.skills.forEach(function (s) {
+      skillPills += '<span class="npc2-pill"' + CE + '>' + s.name + ' <b>+' + s.bonus + '</b> <span class="npc2-deg">' + skDeg(s.bonus) + '</span></span>';
+    });
+    let abBlocks = "";
+    d.abilitiesHtml.forEach(function (a) {
+      abBlocks += '<div class="npc2-ab">' + String(a).replace(/<strong>([\s\S]*?)<\/strong>/, '<span class="npc2-ab-name">$1</span>') + '</div>';
+    });
 
     return '' +
-      '<div class="zcard" style="' + d.styleVars + '">' +
-        '<div class="zhead">' +
-          '<div class="zname">' + d.zombieName + '</div>' +
-          '<div class="zrare">' + d.rarity + ' · опыт и ОР ' + d.rarityCoeff + '</div>' +
-        '</div>' +
-        '<div class="zsub">' + d.pathLabel + ': ' + d.displayTypeValue + ' · Уровень ' + d.levelVal + '</div>' +
+      '<div class="zcard npccard npc2" style="' + d.styleVars + '">' +
+        '<div class="npc2-badge">🧟 Базовый тип • Уровень ' + d.levelVal + '</div>' +
+        '<div class="npc2-name"' + CE + '>' + d.zombieName + '</div>' +
+        '<div class="npc2-sub">Редкость: ' + d.rarity + ' • опыт и ОР ' + d.rarityCoeff + ' • буквенный код: <b>' + d.typeCode + '</b></div>' +
         '<div class="chips">' + d.codeChips + '</div>' +
-        '<div class="flavor">' + d.flavor + '</div>' +
-        '<div class="vitals">' +
-          '<div class="vital"><span class="v-label">Хиты</span><span class="v-val">' + d.hp + '</span></div>' +
-          '<div class="vital"><span class="v-label">ПЗ</span><span class="v-val">' + d.pz + '</span></div>' +
-          '<div class="vital"><span class="v-label">Скорость</span><span class="v-val">' + d.speed + ' м/с</span></div>' +
-          '<div class="vital"><span class="v-label">Инициатива</span><span class="v-val">' + d.initiative + '</span></div>' +
-        '</div>' +
+        '<div class="npc2-div"></div>' +
+        '<div class="npc2-desc"' + CE + '>«' + d.flavor + '»</div>' +
         '<div class="statgrid">' + statCells + '</div>' +
+        '<div class="vitals">' +
+          '<div class="vital"><span class="v-label">❤️ Хиты</span><span class="v-val">' + d.hp + '</span></div>' +
+          '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val">' + d.pz + '</span></div>' +
+          '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val">' + d.speed + ' м/с</span></div>' +
+          '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val">' + d.initiative + '</span></div>' +
+        '</div>' +
         resTrackHtml('⚡ Некроэнергия (Н)', d.necroPool) +
-        resTrackHtml('🔥 Выносливость (Е)', d.stamPool) +
-        '<div class="immunity-line"><b>Иммунитеты:</b> урон ядом; состояние «отравление»</div>' +
+        resTrackHtml('💪 Выносливость (Е)', d.stamPool) +
+        '<div class="npc2-line"' + CE + '>🧪 Иммунитеты: урон ядом; состояние «отравление» • ☣ Заражение: TN ' + d.infectionSS + '</div>' +
         d.mutBlockHtml +
         d.uniqueCardHtml +
-        '<div class="section-title">☠ Способности</div>' +
-        '<div class="abilities" contenteditable="true">' + d.abilitiesTextHtml + '</div>' +
-        '<div class="skills-line" contenteditable="true"><b>Навыки:</b> ' + d.skillsText + '</div>' +
-        '<div class="reward-line"><b>Награда:</b> ~' + d.xpReward + ' опыта (' + d.rarityCoeff + ')' + d.pearlCardStr + '</div>' +
+        '<div class="section-title">☠ Способности</div>' + abBlocks +
+        '<div class="section-title">Навыки</div>' +
+        '<div class="npc2-skills">' + skillPills + '</div>' +
+        '<div class="npc2-xp"' + CE + '>💎 Награда: ~' + d.xpReward + ' опыта (' + d.rarityCoeff + ')' + d.pearlCardStr + '</div>' +
+        '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>' +
       '</div>';
   }
 
