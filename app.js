@@ -153,10 +153,17 @@
     // v8.61: множитель бьёт ВСЁ, что входит в характеристику
     for (let l of ZOMBIE_LETTERS_LIST) stats[l] = Math.round(stats[l] * ZOMBIE_STAT_MULT[l]);
 
+    // v9.7: Мудрость (W) и Харизма (C) — вне буквенного кода: уровнем и буквами
+    // НЕ качаются, значения всегда низкие (3–5, мод. −2…−1). Мертвец глуп и
+    // неприятен независимо от того, насколько сильна его рука.
+    stats.W = 3 + Math.floor(Math.random() * 3);
+    stats.C = 3 + Math.floor(Math.random() * 3);
+
     function getMod(val) { return Math.floor((val - 10) / 5); }
     const modP = getMod(stats.P), modD = getMod(stats.D), modI = getMod(stats.I);
     const modH = getMod(stats.H), modS = getMod(stats.S), modV = getMod(stats.V);
     const modE = getMod(stats.E), modN = getMod(stats.N);
+    const modW = getMod(stats.W), modC = getMod(stats.C);
 
     const hp = stats.V + levelVal;
     const pz = 18 + modH;
@@ -166,7 +173,7 @@
     // откатлена — та же формула, что у NPC и животных)
     const initiative = "1d10 + " + Math.max(modD, modI, modS);
 
-    const statNamesMap = { P: "Сила", D: "Ловкость", I: "Интеллект", H: "Стойкость", S: "Восприятие", V: "Живучесть", N: resourceInfinitive, E: "Выносливость" };
+    const statNamesMap = { P: "Сила", D: "Ловкость", I: "Интеллект", H: "Стойкость", S: "Восприятие", V: "Живучесть", N: resourceInfinitive, E: "Выносливость", W: "Мудрость", C: "Харизма" };
     const leadNames = [];
     for (let l of ZOMBIE_LETTERS_LIST) if (occCapital[l] > 0) leadNames.push(statNamesMap[l]);
     const leadingStatsText = leadNames.length > 0 ? leadNames.join(" и ") : "Отсутствуют";
@@ -222,7 +229,8 @@
     const infectionSS = 18 + modN;
     abilities.push("<strong>Заражение:</strong> TN " + infectionSS + " (18 " + (modN >= 0 ? "+" : "−") + " " + Math.abs(modN) + " мод. Некроэнергии).");
 
-    const abilitiesTextHtml = "<i><strong>Е — очки Выносливости:</strong> пул равен мод. Выносливости зомби (минимум 1); потраченные Е восстанавливаются после боя.</i><br><br>" + abilities.map(function (a) { return "• " + a; }).join("<br><br>");
+    // v9.7: строка «Е — очки Выносливости…» убрана — пулы вынесены в шкалы-трекеры
+    const abilitiesTextHtml = abilities.map(function (a) { return "• " + a; }).join("<br><br>");
     const abilitiesTextRaw = abilities.map(function (a) { return "• " + a.replace(/<br\s*\/?>/gi, "\n").replace(/<\/?[^>]+(>|$)/g, ""); }).join("\n");
     const uniqueRaw = uniqueAbilities.length > 0
       ? uniqueAbilities.map(function (u) { return "⭐ Комбинированное умение «" + u.name + "» (стоимость: " + u.cost + " " + resourceGenitive + " • откат: " + u.cooldown + " мин): " + u.effect; }).join("\n")
@@ -234,6 +242,10 @@
     const hasPearl = levelVal >= 10;
     const pearlDP = calcZombiePearlDP(levelVal, rarityMultiplier);
     const pearlStr = formatDP(pearlDP);
+
+    // v9.7: шкалы-трекеры ресурсов — отмечать траты кликом
+    const stamPool = Math.max(1, modE);   // Е: пул = мод. Выносливости (минимум 1)
+    const necroPool = stats.N;            // Н: пул = значение Некроэнергии
 
     const resultRows = [
       ["Имя:", zombieName],
@@ -248,6 +260,10 @@
       ["Инициатива:", initiative],
       ["Иммунитеты:", "урон ядом; состояние «отравление»"],
       ["Заражение (TN):", infectionSS + " (18 + мод. Некроэнергии)"],
+      ["Мудрость:", stats.W + " (мод. " + modW + ") — не качается"],
+      ["Харизма:", stats.C + " (мод. " + modC + ") — не качается"],
+      ["Пул Некроэнергии (Н):", necroPool],
+      ["Пул Выносливости (Е):", stamPool],
       ["Навыки:", zombieSkillsStr],
       ["Комбинированное умение:", uniqueAbilities.length > 0 ? "«" + uniqueAbilities[0].name + "»" : "—"],
       ["Некро-способности:", "— (базовый тип)"],
@@ -284,6 +300,7 @@
       flavor: flavor, codeChips: codeChips, typeCode: typeCode, leadingStatsText: leadingStatsText,
       skillsText: zombieSkillsStr, skills: zombieSkills,
       stats: stats, modP: modP, modD: modD, modI: modI, modH: modH, modS: modS, modV: modV, modE: modE, modN: modN,
+      modW: modW, modC: modC, stamPool: stamPool, necroPool: necroPool,
       hp: hp, pz: pz, speed: speed, initiative: initiative, infectionSS: infectionSS,
       uniqueCardHtml: uniqueCardHtml, mutBlockHtml: mutBlockHtml,
       abilitiesTextHtml: abilitiesTextHtml, abilitiesTextRaw: abilitiesTextRaw, uniqueRaw: uniqueRaw,
@@ -293,21 +310,29 @@
   }
 
   // ---------- РЕНДЕР КАРТОЧКИ ----------
+  // v9.7: шкала-трекер ресурса — клик по клетке отмечает трату (и снимает её)
+  function resTrackHtml(label, pool) {
+    const max = Math.max(1, Math.floor(Number(pool) || 0));
+    let cells = "";
+    for (let i = 1; i <= max; i++) cells += '<span class="rt-cell" data-rt="1">' + i + '</span>';
+    return '<div class="res-track"><span class="rt-lbl">' + label + ':</span>' + cells + '</div>';
+  }
+
   function renderCard(d) {
     const STAT_ORDER = [
       ["P", "Сила"], ["D", "Ловкость"], ["I", "Интеллект"], ["H", "Стойкость"],
-      ["S", "Восприятие"], ["V", "Живучесть"], ["E", "Выносливость"], ["N", "Некроэнергия"]
+      ["S", "Восприятие"], ["V", "Живучесть"], ["E", "Выносливость"], ["N", "Некроэнергия"],
+      ["W", "Мудрость"], ["C", "Харизма"]
     ];
     let statCells = "";
     for (const s of STAT_ORDER) {
+      // v9.6: модификатор — КРУПНО, сырые очки — мелко под ним
       const mod = d.stats[s[0]] !== undefined ? Math.floor((d.stats[s[0]] - 10) / 5) : 0;
       const modTxt = (mod >= 0 ? "+" : "−") + Math.abs(mod);
-      statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + d.stats[s[0]] + '</div><div class="stat-mod">мод. ' + modTxt + '</div></div>';
+      statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + modTxt + '</div><div class="stat-mod">' + d.stats[s[0]] + '</div></div>';
     }
 
-    const rowsHtml = d.resultRows.map(function (r) {
-      return '<tr><td>' + r[0] + '</td><td>' + String(r[1]) + '</td></tr>';
-    }).join("");
+    // v9.6: строка «Таблица результатов» с карточки убрана (лишняя)
 
     return '' +
       '<div class="zcard" style="' + d.styleVars + '">' +
@@ -325,6 +350,8 @@
           '<div class="vital"><span class="v-label">Инициатива</span><span class="v-val">' + d.initiative + '</span></div>' +
         '</div>' +
         '<div class="statgrid">' + statCells + '</div>' +
+        resTrackHtml('⚡ Некроэнергия (Н)', d.necroPool) +
+        resTrackHtml('🔥 Выносливость (Е)', d.stamPool) +
         '<div class="immunity-line"><b>Иммунитеты:</b> урон ядом; состояние «отравление»</div>' +
         d.mutBlockHtml +
         d.uniqueCardHtml +
@@ -332,7 +359,6 @@
         '<div class="abilities" contenteditable="true">' + d.abilitiesTextHtml + '</div>' +
         '<div class="skills-line" contenteditable="true"><b>Навыки:</b> ' + d.skillsText + '</div>' +
         '<div class="reward-line"><b>Награда:</b> ~' + d.xpReward + ' опыта (' + d.rarityCoeff + ')' + d.pearlCardStr + '</div>' +
-        '<details class="raw-table"><summary>Таблица результатов (как в листе)</summary><table>' + rowsHtml + '</table></details>' +
       '</div>';
   }
 

@@ -7,6 +7,55 @@
 
   const SIZES = ["мелкий", "средний", "крупный", "исполинский"];
 
+  // ── v9.7: ВЛАДЕНИЯ НАВЫКАМИ — только те, что подходят ВИДУ ──
+  // Группы по ключевым словам имени вида (навык «Владение транспортом»
+  // получают только человекообразные — волку он не положен).
+  const BEAST_SKILL_GROUPS = [
+    // человекообразные — первыми: «Снежный человек» не должен ловиться грызунами
+    // (в «Снежный» есть «еж»)
+    { re: /человек|гуманоид|пират|бандит|мародер|рейдер|культист|бродяг|отшельн/,
+      skills: ["Владение оружием", "Владение транспортом", "Первая помощь"] },
+    { re: /ор[её]л|сокол|сапсан|ястреб|коршун|ворон|вороб|синиц|снегир|сов|филин|сыч|чайк|утк|гус|лебед|журавл|цапл|аист|ласточ|стриж|кукуш|дятел|солов|сквор|галк|сорок|гриф|кондор|пеликан|фламинго|попуга|канар|пингвин|страус|казуар|сова|тукан|птиц|иволг|щегол/,
+      skills: ["Полёт", "Пикирующий удар", "Острое зрение", "Восходящий поток"] },
+    { re: /волк|лис(а|иц|ичк)|медвед|тигр|лев|львиц|льв|рысь|барс|гиен|росомах|куниц|норк|выдр|шакал|койот|динго|гепард|ягуар|пум|пантер|собак|пес[ец ]|енот|фенек/,
+      skills: ["Хищный рывок", "След по запаху", "Хватка за загривок", "Скрытность в чаще"] },
+    { re: /олень|лос|косул|зубр|бизон|антилоп|баран|овц|коз|коров|бык|т[её]л|жираф|зебр|носорог|бегемот|кабан|вепр|свин|мул|осёл|осел|конь|лошад/,
+      skills: ["Копытный удар", "Наваливается массой", "Пугливое чутьё", "Таранный разбег"] },
+    { re: /мыш|крыс|белк|хомяк|кролик|заяц|зайч|еж(и|их|ев)?|крот|землерой|бурундук|сурок|бобр|шиншил/,
+      skills: ["Норка-убежище", "Проворство", "Чутьё на опасность", "Замирание при угрозе"] },
+    { re: /ящер|ящур|зме|кобр|гадюк|питон|удав|крокод|аллигат|черепах|варан|геккон|хамелеон|игуан|элясм/,
+      skills: ["Маскировка под камни", "Холодная кровь", "Ядовитый укус", "Долгое замирание"] },
+    { re: /лягуш|жаб|тритон|саламандр|аксолотл|квакш/,
+      skills: ["Липкие лапки", "Дальний прыжок", "Обманное кваканье"] },
+    { re: /акул|скат|угорь|сом|щук|лосось|лосос|окун|судак|карп|тунец|треск|меч-рыб|пила-рыб|рыба-|анчоус|сельд|миног|камбал|палтус|кефаль|сардин/,
+      skills: ["Глубинное чутьё", "Боковая линия", "Бросок из засады"] },
+    { re: /паук|скорпи|сколопендр|мурав|термит|жук|пчел|ос(а|ы|ов)|шершн|бабочк|мотыл|мух|комар|стрекоз|кузнечик|таракан|вошь|клещ|краб|рак|кревет|омар|лангуст|цикад|светляк/,
+      skills: ["Ползание по стенам", "Кокон-ловушка", "Нейротоксин", "Чуткие вибриссы"] },
+    { re: /осьминог|кальмар|медуз|улитк|слизень|слизн|червь|пиявк|мидия|устриц|морской огурец|немертин/,
+      skills: ["Щупальцевый хват", "Чернильная завеса", "Скольжение в щель"] },
+    { re: /кит|дельфин|касатк|тюлен|морж|нарвал|мантен/,
+      skills: ["Глубоководный прыжок", "Эхолокация", "Таран массой"] }
+  ];
+  const BEAST_SKILLS_DEFAULT = ["Ловкая увёртка", "Чутьё на опасность", "Маскировка под местность"];
+  const BEAST_SKILL_SIZE = { "мелкий": "Протискивание в щели", "средний": "", "крупный": "Наваливание массой", "исполинский": "Сокрушительная масса" };
+
+  function buildBeastSkills(speciesName, size) {
+    const n = String(speciesName || "").toLowerCase();
+    let pool = BEAST_SKILLS_DEFAULT;
+    for (let i = 0; i < BEAST_SKILL_GROUPS.length; i++) {
+      if (BEAST_SKILL_GROUPS[i].re.test(n)) { pool = BEAST_SKILL_GROUPS[i].skills; break; }
+    }
+    const picks = pool.slice();
+    for (let i = picks.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = picks[i]; picks[i] = picks[j]; picks[j] = t;
+    }
+    const out = picks.slice(0, 3);
+    const sizeSkill = BEAST_SKILL_SIZE[size];
+    if (sizeSkill && out.indexOf(sizeSkill) === -1) out.push(sizeSkill);
+    return out;
+  }
+
   // --- Парсинг сидов (в таблице это листы; на сайте — строки сидов) ---
   function parseSpeciesSeed() {
     const out = [];
@@ -319,6 +368,11 @@
     const abilitiesTextHtml = abilities.map(a => "• " + a).join("<br><br>");
     const abilitiesTextRaw = attacks.concat(abilities).map(a => "• " + a.replace(/<\/?[^>]+(>|$)/g, "")).join("\n");
 
+    // v9.7: владения навыками — только подходящие виду; пул Стихии для трекера
+    const skills = buildBeastSkills(baseName, beastSize);
+    const skillsText = skills.join(", ");
+    const styxPool = stats.N;
+
     const resultRows = [
       ["Название:", beastName],
       ["Стихия:", selectedElement + " (" + fit.toLowerCase() + ")"],
@@ -333,6 +387,8 @@
       ["Живучесть:", stats.V + " (" + fMod(modV) + ")"],
       ["Выносливость:", stats.E + " (" + fMod(modE) + ")"],
       ["Стихия (8-й стат):", stats.N + " (" + fMod(modN) + ")"],
+      ["Пул Стихии:", styxPool],
+      ["Навыки и владения:", skillsText],
       ["Хиты:", hp],
       ["ПЗ:", pz],
       ["Скорость:", speed + " м/с"],
@@ -347,12 +403,21 @@
       modP: modP, modD: modD, modI: modI, modH: modH, modS: modS, modV: modV, modE: modE, modN: modN,
       hp: hp, pz: pz, speed: speed, spdBase: spdBase, initMod: initMod,
       orPoints: orPoints, levelVal: levelVal, attacks: attacks,
+      skills: skills, skillsText: skillsText, styxPool: styxPool,
       abilities: abilities, abilitiesTextHtml: abilitiesTextHtml, abilitiesTextRaw: abilitiesTextRaw,
       resultRows: resultRows, beastNotFound: beastNotFound
     };
   }
 
   // ---------- РЕНДЕР КАРТОЧКИ (стиль «Бестиария Животных») ----------
+  // v9.7: шкала-трекер ресурса — клик по клетке отмечает трату (как у зомби)
+  function resTrackHtml(label, pool) {
+    const max = Math.max(1, Math.floor(Number(pool) || 0));
+    let cells = "";
+    for (let i = 1; i <= max; i++) cells += '<span class="rt-cell" data-rt="1">' + i + '</span>';
+    return '<div class="res-track"><span class="rt-lbl">' + label + ':</span>' + cells + '</div>';
+  }
+
   function renderBeastCard(d) {
     const fMod = function (m) { return m >= 0 ? "+" + m : String(m); };
     const STAT_ORDER = [
@@ -361,16 +426,15 @@
     ];
     let statCells = "";
     for (const s of STAT_ORDER) {
+      // v9.6: модификатор — КРУПНО, сырые очки — мелко под ним
       const mod = d.stats[s[0]] !== undefined ? Math.floor((d.stats[s[0]] - 10) / 5) : 0;
       const modTxt = (mod >= 0 ? "+" : "−") + Math.abs(mod);
-      statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + d.stats[s[0]] + '</div><div class="stat-mod">мод. ' + modTxt + '</div></div>';
+      statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + modTxt + '</div><div class="stat-mod">' + d.stats[s[0]] + '</div></div>';
     }
     const styleVars = "--rarity-color: " + d.elDef.col + "; --rarity-glow: " + d.elDef.glow +
       "; --rarity-bg: " + d.elDef.bg + "; --rarity-text-color: " + d.elDef.text +
       "; --card-bg-gradient: linear-gradient(135deg, #ffffff 75%, " + d.elDef.bg + " 100%);";
-    const rowsHtml = d.resultRows.map(function (r) {
-      return '<tr><td>' + r[0] + '</td><td>' + String(r[1]) + '</td></tr>';
-    }).join("");
+    // v9.6: строка «Таблица результатов» с карточки убрана (лишняя)
 
     return '' +
       '<div class="zcard" style="' + styleVars + '">' +
@@ -386,11 +450,12 @@
           '<div class="vital"><span class="v-label">Инициатива</span><span class="v-val">' + fMod(d.initMod) + '</span></div>' +
         '</div>' +
         '<div class="statgrid">' + statCells + '</div>' +
+        resTrackHtml('💧 Стихия', d.styxPool) +
         '<div class="section-title">⚔ Атаки</div>' +
         '<div class="abilities" contenteditable="true">' + d.attacks.map(function (a) { return "• " + a; }).join("<br>") + '</div>' +
         '<div class="section-title">✨ Способности стихии</div>' +
         '<div class="abilities" contenteditable="true">' + d.abilitiesTextHtml + '</div>' +
-        '<details class="raw-table"><summary>Таблица результатов (как в «Бестиарии Животных»)</summary><table>' + rowsHtml + '</table></details>' +
+        '<div class="skills-line" contenteditable="true"><b>Навыки и владения:</b> ' + d.skillsText + '</div>' +
       '</div>';
   }
 
