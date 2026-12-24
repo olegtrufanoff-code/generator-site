@@ -7,44 +7,49 @@
 
   const SIZES = ["мелкий", "средний", "крупный", "исполинский"];
 
-  // ── v9.7: ВЛАДЕНИЯ НАВЫКАМИ — только те, что подходят ВИДУ ──
-  // Группы по ключевым словам имени вида (навык «Владение транспортом»
-  // получают только человекообразные — волку он не положен).
+  // ── v9.8: НАВЫКИ ЗВЕРЕЙ — из ТОГО ЖЕ реестра 24 навыков, что и у NPC ──
+  // (гл. 4.2, NPC_SKILL_LIST в logic.js). Пул подбирается ПОД ВИД: хищник —
+  // Драка/Скрытность/Выживание, птица — Акробатика/Восприятие, человекообразным
+  // доступны владения оружием и транспортом — волк транспорт не получит.
   const BEAST_SKILL_GROUPS = [
     // человекообразные — первыми: «Снежный человек» не должен ловиться грызунами
-    // (в «Снежный» есть «еж»)
+    // (в «Снежный» есть «еж»); must — владение, которое выдаётся всегда
     { re: /человек|гуманоид|пират|бандит|мародер|рейдер|культист|бродяг|отшельн/,
-      skills: ["Владение оружием", "Владение транспортом", "Первая помощь"] },
+      skills: ["Холодное оружие", "Огнестрельное оружие", "Транспорт", "Медицина"], must: "Транспорт" },
     { re: /ор[её]л|сокол|сапсан|ястреб|коршун|ворон|вороб|синиц|снегир|сов|филин|сыч|чайк|утк|гус|лебед|журавл|цапл|аист|ласточ|стриж|кукуш|дятел|солов|сквор|галк|сорок|гриф|кондор|пеликан|фламинго|попуга|канар|пингвин|страус|казуар|сова|тукан|птиц|иволг|щегол/,
-      skills: ["Полёт", "Пикирующий удар", "Острое зрение", "Восходящий поток"] },
+      skills: ["Акробатика", "Восприятие", "Выживание", "Атлетика"] },
     { re: /волк|лис(а|иц|ичк)|медвед|тигр|лев|львиц|льв|рысь|барс|гиен|росомах|куниц|норк|выдр|шакал|койот|динго|гепард|ягуар|пум|пантер|собак|пес[ец ]|енот|фенек/,
-      skills: ["Хищный рывок", "След по запаху", "Хватка за загривок", "Скрытность в чаще"] },
+      skills: ["Драка", "Скрытность", "Выживание", "Восприятие"] },
     { re: /олень|лос|косул|зубр|бизон|антилоп|баран|овц|коз|коров|бык|т[её]л|жираф|зебр|носорог|бегемот|кабан|вепр|свин|мул|осёл|осел|конь|лошад/,
-      skills: ["Копытный удар", "Наваливается массой", "Пугливое чутьё", "Таранный разбег"] },
+      skills: ["Атлетика", "Восприятие", "Выживание", "Природа"] },
     { re: /мыш|крыс|белк|хомяк|кролик|заяц|зайч|еж(и|их|ев)?|крот|землерой|бурундук|сурок|бобр|шиншил/,
-      skills: ["Норка-убежище", "Проворство", "Чутьё на опасность", "Замирание при угрозе"] },
+      skills: ["Скрытность", "Акробатика", "Восприятие", "Выживание"] },
     { re: /ящер|ящур|зме|кобр|гадюк|питон|удав|крокод|аллигат|черепах|варан|геккон|хамелеон|игуан|элясм/,
-      skills: ["Маскировка под камни", "Холодная кровь", "Ядовитый укус", "Долгое замирание"] },
+      skills: ["Скрытность", "Драка", "Природа", "Выживание"] },
     { re: /лягуш|жаб|тритон|саламандр|аксолотл|квакш/,
-      skills: ["Липкие лапки", "Дальний прыжок", "Обманное кваканье"] },
+      skills: ["Акробатика", "Скрытность", "Выживание"] },
     { re: /акул|скат|угорь|сом|щук|лосось|лосос|окун|судак|карп|тунец|треск|меч-рыб|пила-рыб|рыба-|анчоус|сельд|миног|камбал|палтус|кефаль|сардин/,
-      skills: ["Глубинное чутьё", "Боковая линия", "Бросок из засады"] },
+      skills: ["Атлетика", "Восприятие", "Акробатика"] },
     { re: /паук|скорпи|сколопендр|мурав|термит|жук|пчел|ос(а|ы|ов)|шершн|бабочк|мотыл|мух|комар|стрекоз|кузнечик|таракан|вошь|клещ|краб|рак|кревет|омар|лангуст|цикад|светляк/,
-      skills: ["Ползание по стенам", "Кокон-ловушка", "Нейротоксин", "Чуткие вибриссы"] },
+      skills: ["Скрытность", "Драка", "Проницательность"] },
     { re: /осьминог|кальмар|медуз|улитк|слизень|слизн|червь|пиявк|мидия|устриц|морской огурец|немертин/,
-      skills: ["Щупальцевый хват", "Чернильная завеса", "Скольжение в щель"] },
+      skills: ["Скрытность", "Выживание", "Атлетика"] },
     { re: /кит|дельфин|касатк|тюлен|морж|нарвал|мантен/,
-      skills: ["Глубоководный прыжок", "Эхолокация", "Таран массой"] }
+      skills: ["Атлетика", "Восприятие", "Акробатика"] }
   ];
-  const BEAST_SKILLS_DEFAULT = ["Ловкая увёртка", "Чутьё на опасность", "Маскировка под местность"];
-  const BEAST_SKILL_SIZE = { "мелкий": "Протискивание в щели", "средний": "", "крупный": "Наваливание массой", "исполинский": "Сокрушительная масса" };
+  const BEAST_SKILLS_DEFAULT = ["Драка", "Скрытность", "Восприятие"];
+  const BEAST_SKILL_SIZE = { "мелкий": "Акробатика", "средний": "", "крупный": "Атлетика", "исполинский": "Атлетика" };
 
   function buildBeastSkills(speciesName, size) {
     const n = String(speciesName || "").toLowerCase();
+    const reg = (typeof NPC_SKILL_LIST !== "undefined" && NPC_SKILL_LIST) ? NPC_SKILL_LIST : null;
     let pool = BEAST_SKILLS_DEFAULT;
+    let group = null;
     for (let i = 0; i < BEAST_SKILL_GROUPS.length; i++) {
-      if (BEAST_SKILL_GROUPS[i].re.test(n)) { pool = BEAST_SKILL_GROUPS[i].skills; break; }
+      if (BEAST_SKILL_GROUPS[i].re.test(n)) { group = BEAST_SKILL_GROUPS[i]; pool = group.skills; break; }
     }
+    // страховка: в пул попадают только навыки реестра 24 (гл. 4.2)
+    if (reg) pool = pool.filter(function (s) { return reg.indexOf(s) !== -1; });
     const picks = pool.slice();
     for (let i = picks.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -53,6 +58,8 @@
     const out = picks.slice(0, 3);
     const sizeSkill = BEAST_SKILL_SIZE[size];
     if (sizeSkill && out.indexOf(sizeSkill) === -1) out.push(sizeSkill);
+    // обязательное владение группы (человекообразным — транспорт) выдаётся всегда
+    if (group && group.must && out.indexOf(group.must) === -1) out.push(group.must);
     return out;
   }
 
@@ -311,6 +318,11 @@
     // (3) Индивидуальный разброс особи ±1 — два волка никогда не одинаковы
     STAT_KEYS.forEach(function (k) { stats[k] += Math.floor(Math.random() * 3) - 1; });
 
+    // v9.8: Мудрость (W) и Харизма (C) — как на листе NPC: вне распределения
+    // очков, уровнем и редкостью НЕ качаются, значения нейтральные (10–12)
+    stats.W = 10 + Math.floor(Math.random() * 3);
+    stats.C = 10 + Math.floor(Math.random() * 3);
+
     const modP = Math.floor((stats.P - 10) / 5);
     const modD = Math.floor((stats.D - 10) / 5);
     const modI = Math.floor((stats.I - 10) / 5);
@@ -319,6 +331,8 @@
     const modV = Math.floor((stats.V - 10) / 5);
     const modE = Math.floor((stats.E - 10) / 5);
     const modN = Math.floor((stats.N - 10) / 5);
+    const modW = Math.floor((stats.W - 10) / 5);
+    const modC = Math.floor((stats.C - 10) / 5);
 
     // v8.25: производные учитывают размер (панцирь исполина толще, мышь юрче)
     const hp = Math.max(1, stats.V + levelVal);
@@ -387,7 +401,10 @@
       ["Живучесть:", stats.V + " (" + fMod(modV) + ")"],
       ["Выносливость:", stats.E + " (" + fMod(modE) + ")"],
       ["Стихия (8-й стат):", stats.N + " (" + fMod(modN) + ")"],
+      ["Мудрость:", stats.W + " (мод. " + modW + ") — не качается"],
+      ["Харизма:", stats.C + " (мод. " + modC + ") — не качается"],
       ["Пул Стихии:", styxPool],
+      ["Пул Выносливости (Е):", stats.E],
       ["Навыки и владения:", skillsText],
       ["Хиты:", hp],
       ["ПЗ:", pz],
@@ -401,6 +418,7 @@
       fit: fit, elDef: elDef, rarity: rarity, rarityCoeff: rarityCoeff, rarityPinned: rarityPinned,
       beastSize: beastSize, beastBase: beastBase, stats: stats, speciesStat: speciesStat,
       modP: modP, modD: modD, modI: modI, modH: modH, modS: modS, modV: modV, modE: modE, modN: modN,
+      modW: modW, modC: modC,
       hp: hp, pz: pz, speed: speed, spdBase: spdBase, initMod: initMod,
       orPoints: orPoints, levelVal: levelVal, attacks: attacks,
       skills: skills, skillsText: skillsText, styxPool: styxPool,
@@ -419,10 +437,12 @@
   }
 
   function renderBeastCard(d) {
-    const fMod = function (m) { return m >= 0 ? "+" + m : String(m); };
+    (globalThis.NPC_ENSURE_CARD_STYLE || function () {})(); // v9.8: CSS листа NPC
+    const CE = ' contenteditable="true" spellcheck="false"';
     const STAT_ORDER = [
       ["P", "Сила"], ["D", "Ловкость"], ["I", "Интеллект"], ["H", "Стойкость"],
-      ["S", "Восприятие"], ["V", "Живучесть"], ["E", "Выносливость"], ["N", "Стихия"]
+      ["S", "Восприятие"], ["V", "Живучесть"], ["E", "Выносливость"], ["N", "Стихия"],
+      ["W", "Мудрость"], ["C", "Харизма"]
     ];
     let statCells = "";
     for (const s of STAT_ORDER) {
@@ -431,31 +451,48 @@
       const modTxt = (mod >= 0 ? "+" : "−") + Math.abs(mod);
       statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + modTxt + '</div><div class="stat-mod">' + d.stats[s[0]] + '</div></div>';
     }
-    const styleVars = "--rarity-color: " + d.elDef.col + "; --rarity-glow: " + d.elDef.glow +
+    // v9.8: акцент = стихия зверя (те же CSS-переменные, что у листа NPC)
+    const styleVars = "--accent: " + d.elDef.col + "; --accent-glow: " + d.elDef.glow +
+      "; --accent-bg: " + d.elDef.bg + "; --accent-text: " + d.elDef.text +
+      "; --rarity-color: " + d.elDef.col + "; --rarity-glow: " + d.elDef.glow +
       "; --rarity-bg: " + d.elDef.bg + "; --rarity-text-color: " + d.elDef.text +
       "; --card-bg-gradient: linear-gradient(135deg, #ffffff 75%, " + d.elDef.bg + " 100%);";
-    // v9.6: строка «Таблица результатов» с карточки убрана (лишняя)
+    // «Имя (Пассивная, 20 Стихии): эффект» → имя цветом пути, как у NPC
+    function abFmt(a) {
+      const m = /^(.{2,80}?)\s*:\s*([\s\S]*)$/.exec(String(a));
+      return m ? '<span class="npc2-ab-name">' + m[1] + '</span>: ' + m[2] : String(a);
+    }
+    let abBlocks = "";
+    d.attacks.forEach(function (a) {
+      abBlocks += '<div class="npc2-ab">' + String(a).replace(/<strong>([\s\S]*?)<\/strong>/, '<span class="npc2-ab-name">$1</span>') + '</div>';
+    });
+    let elBlocks = "";
+    d.abilities.forEach(function (a) { elBlocks += '<div class="npc2-ab">' + abFmt(a) + '</div>'; });
+    let skillPills = "";
+    d.skills.forEach(function (s) { skillPills += '<span class="npc2-pill"' + CE + '>' + s + '</span>'; });
 
     return '' +
-      '<div class="zcard" style="' + styleVars + '">' +
-        '<div class="zhead">' +
-          '<div class="zname">' + d.beastName + '</div>' +
-          '<div class="zrare">Стихийный зверь · ' + d.rarity + '</div>' +
-        '</div>' +
-        '<div class="zsub">Стихия: ' + d.selectedElement + ' (' + String(d.fit).toLowerCase() + ') · Размер: ' + d.beastSize + ' (база ' + d.beastBase + ') · Уровень ' + d.levelVal + ' · Очки уровня ' + d.rarityCoeff + ' · Опыт (ОР): ' + d.orPoints + '</div>' +
-        '<div class="vitals">' +
-          '<div class="vital"><span class="v-label">Хиты</span><span class="v-val">' + d.hp + '</span></div>' +
-          '<div class="vital"><span class="v-label">ПЗ</span><span class="v-val">' + d.pz + '</span></div>' +
-          '<div class="vital"><span class="v-label">Скорость</span><span class="v-val">' + d.speed + ' м/с</span></div>' +
-          '<div class="vital"><span class="v-label">Инициатива</span><span class="v-val">' + fMod(d.initMod) + '</span></div>' +
-        '</div>' +
+      '<div class="zcard npccard npc2" style="' + styleVars + '">' +
+        '<div class="npc2-badge">🐾 Стихийный зверь • Уровень ' + d.levelVal + '</div>' +
+        '<div class="npc2-name"' + CE + '>' + d.beastName + '</div>' +
+        '<div class="npc2-sub">Редкость: ' + d.rarity + ' (очки уровня ' + d.rarityCoeff + ') • Стихия: ' + d.selectedElement +
+          ' (' + String(d.fit).toLowerCase() + ') • Размер: ' + d.beastSize + ' (база ' + d.beastBase + ')</div>' +
+        '<div class="npc2-div"></div>' +
         '<div class="statgrid">' + statCells + '</div>' +
-        resTrackHtml('💧 Стихия', d.styxPool) +
-        '<div class="section-title">⚔ Атаки</div>' +
-        '<div class="abilities" contenteditable="true">' + d.attacks.map(function (a) { return "• " + a; }).join("<br>") + '</div>' +
-        '<div class="section-title">✨ Способности стихии</div>' +
-        '<div class="abilities" contenteditable="true">' + d.abilitiesTextHtml + '</div>' +
-        '<div class="skills-line" contenteditable="true"><b>Навыки и владения:</b> ' + d.skillsText + '</div>' +
+        '<div class="vitals">' +
+          '<div class="vital"><span class="v-label">❤️ Хиты</span><span class="v-val">' + d.hp + '</span></div>' +
+          '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val">' + d.pz + '</span></div>' +
+          '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val">' + d.speed + ' м/с</span></div>' +
+          '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val">' + (d.initMod >= 0 ? "+" : "") + d.initMod + '</span></div>' +
+        '</div>' +
+        resTrackHtml('💧 Стихия (Н)', d.styxPool) +
+        resTrackHtml('💪 Выносливость (Е)', d.stats.E) +
+        '<div class="section-title">⚔ Атаки</div>' + abBlocks +
+        '<div class="section-title">✨ Способности стихии</div>' + elBlocks +
+        '<div class="section-title">🐾 Навыки и владения</div>' +
+        '<div class="npc2-skills">' + skillPills + '</div>' +
+        '<div class="npc2-xp"' + CE + '>💎 Опыт за зверя: ' + d.orPoints + ' ОР</div>' +
+        '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>' +
       '</div>';
   }
 
