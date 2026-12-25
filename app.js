@@ -259,7 +259,7 @@
       ["ПЗ (18+мод.Стойк.):", pz],
       ["Скорость (м/с):", speed],
       ["Инициатива:", initiative],
-      ["Иммунитеты:", "урон ядом; состояние «отравление»"],
+      ["Иммунитеты:", "урон ядом; некротический урон; состояние «отравление»"],
       ["Заражение (TN):", infectionSS + " (18 + мод. Некроэнергии)"],
       ["Мудрость:", stats.W + " (мод. " + modW + ") — не качается"],
       ["Харизма:", stats.C + " (мод. " + modC + ") — не качается"],
@@ -327,6 +327,18 @@
     return '<div class="res-track"><span class="rt-lbl">' + label + ':</span>' + cells + '</div>';
   }
 
+  // v9.9: пул ресурса — ячейка листа NPC («Пункты выносливости / некроэнергии»):
+  // подпись, белый бокс с числом (contenteditable) и полоса-трекер.
+  // Клик по полосе тратит 1, Alt/Shift+клик возвращает (обработчик в index.html).
+  function poolCellHtml(label, pool) {
+    const max = Math.max(1, Math.floor(Number(pool) || 0));
+    return '<div class="pool-cell"><span class="pool-lbl">' + label + '</span>' +
+      '<div class="pool-row">' +
+      '<span class="pool-val" contenteditable="true" spellcheck="false" data-max="' + max + '">' + max + '</span>' +
+      '<span class="pool-track"><span class="pool-fill" style="width:100%"></span></span>' +
+      '</div></div>';
+  }
+
   function renderCard(d) {
     (globalThis.NPC_ENSURE_CARD_STYLE || function () {})(); // v9.8: CSS листа NPC
     const CE = ' contenteditable="true" spellcheck="false"';
@@ -336,12 +348,17 @@
       ["W", "Мудрость"], ["C", "Харизма"]
     ];
     let statCells = "";
-    for (const s of STAT_ORDER) {
-      // v9.6: модификатор — КРУПНО, сырые очки — мелко под ним
+    // v9.9: раскладка листа NPC — двумя строками по 5 ячеек
+    const ROW1 = [["V", "Живучесть"], ["H", "Стойкость"], ["S", "Восприятие"], ["D", "Ловкость"], ["W", "Мудрость"]];
+    const ROW2 = [["P", "Сила"], ["E", "Выносливость"], ["I", "Интеллект"], ["N", "Некроэнергия"], ["C", "Харизма"]];
+    function statCell(s) {
       const mod = d.stats[s[0]] !== undefined ? Math.floor((d.stats[s[0]] - 10) / 5) : 0;
       const modTxt = (mod >= 0 ? "+" : "−") + Math.abs(mod);
-      statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + modTxt + '</div><div class="stat-mod">' + d.stats[s[0]] + '</div></div>';
+      return '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val"' + CE + '>' + modTxt + '</div><div class="stat-mod"' + CE + '>' + d.stats[s[0]] + '</div></div>';
     }
+    ROW1.forEach(function (s) { statCells += statCell(s); });
+    let statCells2 = "";
+    ROW2.forEach(function (s) { statCells2 += statCell(s); });
     // v9.8: карточка в ДИЗАЙНЕ ЛИСТА NPC (npc2): бейдж над именем, пилюли
     // навыков, блоки способностей, плашка награды и PNG-кнопка — как у NPC
     const skDeg = function (b) { return b >= 15 ? "Эксперт" : (b >= 10 ? "Опытный" : "Обученный"); };
@@ -362,16 +379,20 @@
         '<div class="chips">' + d.codeChips + '</div>' +
         '<div class="npc2-div"></div>' +
         '<div class="npc2-desc"' + CE + '>«' + d.flavor + '»</div>' +
-        '<div class="statgrid">' + statCells + '</div>' +
+        // v9.9: раскладка листа NPC — vitals первой строкой, статы 5+5, пулы ячейками
         '<div class="vitals">' +
-          '<div class="vital"><span class="v-label">❤️ Хиты</span><span class="v-val">' + d.hp + '</span></div>' +
-          '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val">' + d.pz + '</span></div>' +
-          '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val">' + d.speed + ' м/с</span></div>' +
-          '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val">' + d.initiative + '</span></div>' +
+          '<div class="vital"><span class="v-label">❤️ Хиты</span><span class="v-val"' + CE + '>' + d.hp + '</span></div>' +
+          '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val"' + CE + '>' + d.pz + '</span></div>' +
+          '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val"' + CE + '>' + d.speed + ' м/с</span></div>' +
+          '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val"' + CE + '>' + d.initiative + '</span></div>' +
         '</div>' +
-        resTrackHtml('⚡ Некроэнергия (Н)', d.necroPool) +
-        resTrackHtml('💪 Выносливость (Е)', d.stamPool) +
-        '<div class="npc2-line"' + CE + '>🧪 Иммунитеты: урон ядом; состояние «отравление» • ☣ Заражение: TN ' + d.infectionSS + '</div>' +
+        '<div class="statgrid">' + statCells + '</div>' +
+        '<div class="statgrid" style="margin-bottom:0">' + statCells2 + '</div>' +
+        '<div class="pool-grid">' +
+          poolCellHtml('Пункты выносливости', d.stamPool) +
+          poolCellHtml('Пункты некроэнергии', d.necroPool) +
+        '</div>' +
+        '<div class="npc2-line"' + CE + '>🧪 Иммунитеты: урон ядом; некротический урон; состояние «отравление» • ☣ Заражение: TN ' + d.infectionSS + '</div>' +
         d.mutBlockHtml +
         d.uniqueCardHtml +
         '<div class="section-title">☠ Способности</div>' + abBlocks +
