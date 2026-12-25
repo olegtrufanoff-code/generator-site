@@ -210,7 +210,13 @@ function itStatDative(s) {
 }
 function itBonusPhrase(bonuses) {
   if (!bonuses || !bonuses.length) return "";
-  return bonuses.map(function (b) { return "+" + b.v + " к " + itStatDative(b.stat); }).join(", ");
+  // v9.9: любые формы бонуса ({v}/{val}/{value}/{bonus}) → число, иначе «+undefined»
+  return bonuses.map(function (b) {
+    var v = 0;
+    if (b && typeof b === "object") v = (b.v != null) ? b.v : ((b.val != null) ? b.val : ((b.value != null) ? b.value : (b.bonus != null ? b.bonus : 0)));
+    else v = Number(b) || 0;
+    return "+" + (Number(v) || 0) + " к " + itStatDative(b.stat);
+  }).join(", ");
 }
 
 // Парс «Сила +2, Ловкость +1» → [{stat, v}]
