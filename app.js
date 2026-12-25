@@ -182,6 +182,17 @@
     const zombieSkills = buildZombieSkills(occCapital, levelVal, rarity);
     const zombieSkillsStr = zombieSkillsText(zombieSkills);
 
+    // --- v10.0: параметры Атаки — как у NPC: мод. ведущей боевой
+    // характеристики (Сила/Ловкость — кто выше) + навык Драка;
+    // урон безоружного — 1к3 + мод. Силы; пассивное восприятие = 18 + мод. Восприятия ---
+    const brawlSkill = zombieSkills.find(function (s) { return s.name === "Драка"; });
+    const atkStatName = modP >= modD ? "Сила" : "Ловкость";
+    const atkStatMod = Math.max(modP, modD);
+    const zombieAttackMod = atkStatMod + (brawlSkill ? brawlSkill.bonus : 0);
+    const zombieAttackDetail = atkStatName + (brawlSkill ? " + Драка +" + brawlSkill.bonus : " (без владения Дракой)");
+    const zombieDamage = (typeof applyWeaponBonus === "function" ? applyWeaponBonus("1к3", modP) : "1к3") + " (безоружный)";
+    const zombiePassivePerc = 18 + modS;
+
     const zombieName = "Зомби Тип " + typeCode;
     const displayTypeValue = typeCode;
 
@@ -189,12 +200,50 @@
     const uniqueAbilities = buildZombieUniqueAbility(typeCode, rarity);
     const flavor = getZombieDescription(subGroup, typeCode);
 
+    // --- v10.0: вехи 25/50/100 — как у NPC: на каждом пороге зомби получает
+    // дополнительную метку-умение (комбо «ведущая × поддержка», при отсутствии —
+    // одиночная метка чужой буквы). Ровно одна веха на порог, без повторов. ---
+    const zombieMilestones = [];
+    if (levelVal >= 25) {
+      const msLeads = zLeadSeq(typeCode);
+      const msSupports = zSupportSeq(typeCode);
+      const firstPair = (msLeads.length > 0 && msSupports.length > 0) ? msLeads[0] + msSupports[0].toLowerCase() : null;
+      const takenCombos = {};
+      const takenSingles = {};
+      const msCandidate = function () {
+        for (let li = 0; li < msLeads.length; li++) {
+          for (let si = 0; si < msSupports.length; si++) {
+            const key = msLeads[li] + msSupports[si].toLowerCase();
+            if (key === firstPair || takenCombos[key]) continue;
+            const sc = ZOMBIE_SUPPORT_COMBOS[key];
+            if (sc) return { kind: "combo", key: key, name: sc.name, effect: sc.effect, mut: sc.mut };
+          }
+        }
+        for (let li = 0; li < ZOMBIE_LETTERS_LIST.length; li++) {
+          const L = ZOMBIE_LETTERS_LIST[li];
+          if (occCapital[L] > 0 || occLower[L] > 0) continue;
+          if (takenSingles[L]) continue;
+          const sg = ZOMBIE_SINGLE_ABILITY[L];
+          if (sg) return { kind: "single", key: L, name: "Вторая метка: " + sg.name, effect: sg.effect, mut: sg.mut };
+        }
+        return null;
+      };
+      [25, 50, 100].forEach(function (T) {
+        if (levelVal < T) return;
+        const c = msCandidate();
+        if (!c) return;
+        if (c.kind === "combo") takenCombos[c.key] = 1; else takenSingles[c.key] = 1;
+        zombieMilestones.push({ threshold: T, name: c.name, effect: c.effect, mut: c.mut });
+      });
+    }
+
     // --- v8.58: «🧬 Плоть» — один блок в начале карточки ---
     const mutParts = [];
     for (let l of ZOMBIE_LETTERS_LIST) {
       if (occCapital[l] > 0) mutParts.push(ZOMBIE_SINGLE_ABILITY[l].mut);
     }
     uniqueAbilities.forEach(function (u) { if (u.mut) mutParts.push(u.mut); });
+    zombieMilestones.forEach(function (m) { if (m.mut) mutParts.push(m.mut); });
     const mutBlockHtml = mutParts.length > 0
       ? '<div class="mut-box" contenteditable="true"><b>🧬 Плоть:</b> ' + mutParts.join(" ") + '</div>'
       : "";
@@ -259,6 +308,9 @@
       ["ПЗ (18+мод.Стойк.):", pz],
       ["Скорость (м/с):", speed],
       ["Инициатива:", initiative],
+      ["Атака:", "+" + zombieAttackMod + " (" + zombieAttackDetail + ")"],
+      ["Урон:", zombieDamage],
+      ["Пассивное восприятие:", zombiePassivePerc],
       ["Иммунитеты:", "урон ядом; некротический урон; состояние «отравление»"],
       ["Заражение (TN):", infectionSS + " (18 + мод. Некроэнергии)"],
       ["Мудрость:", stats.W + " (мод. " + modW + ") — не качается"],
@@ -267,6 +319,7 @@
       ["Пул Выносливости (Е):", stamPool],
       ["Навыки:", zombieSkillsStr],
       ["Комбинированное умение:", uniqueAbilities.length > 0 ? "«" + uniqueAbilities[0].name + "»" : "—"],
+      ["Вехи:", zombieMilestones.length > 0 ? zombieMilestones.map(function (m) { return "веха " + m.threshold + " ур.: «" + m.name + "»"; }).join("; ") : "—"],
       ["Некро-способности:", "— (базовый тип)"],
       ["Награда:", "~" + xpReward + " опыта (" + rarityCoeff + ")"],
       ["Жемчуг Развития (ОР):", hasPearl ? pearlStr + " ОР (" + levelVal + " × " + rarityCoeff + ")" : "— (до 10 ур.)"]
@@ -307,6 +360,8 @@
       pathLabel: pathLabel, displayTypeValue: displayTypeValue, levelVal: levelVal,
       flavor: flavor, codeChips: codeChips, typeCode: typeCode, leadingStatsText: leadingStatsText,
       skillsText: zombieSkillsStr, skills: zombieSkills,
+      attackMod: zombieAttackMod, attackDetail: zombieAttackDetail, zombieDamage: zombieDamage,
+      passivePerc: zombiePassivePerc, zombieMilestones: zombieMilestones,
       stats: stats, modP: modP, modD: modD, modI: modI, modH: modH, modS: modS, modV: modV, modE: modE, modN: modN,
       modW: modW, modC: modC, stamPool: stamPool, necroPool: necroPool,
       hp: hp, pz: pz, speed: speed, initiative: initiative, infectionSS: infectionSS,
@@ -385,6 +440,8 @@
           '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val"' + CE + '>' + d.pz + '</span></div>' +
           '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val"' + CE + '>' + d.speed + ' м/с</span></div>' +
           '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val"' + CE + '>' + d.initiative + '</span></div>' +
+          // v10.0: пассивное восприятие — ячейкой в первой строке, как на листе NPC
+          '<div class="vital"><span class="v-label">👁 Пассивное восприятие</span><span class="v-val"' + CE + '>' + d.passivePerc + '</span></div>' +
         '</div>' +
         '<div class="statgrid">' + statCells + '</div>' +
         '<div class="statgrid" style="margin-bottom:0">' + statCells2 + '</div>' +
@@ -392,9 +449,16 @@
           poolCellHtml('Пункты выносливости', d.stamPool) +
           poolCellHtml('Пункты некроэнергии', d.necroPool) +
         '</div>' +
+        '<div class="npc2-line"' + CE + '>🗡 Атака: +' + d.attackMod + ' (' + d.attackDetail + ') • Урон: ' + d.zombieDamage + '</div>' +
         '<div class="npc2-line"' + CE + '>🧪 Иммунитеты: урон ядом; некротический урон; состояние «отравление» • ☣ Заражение: TN ' + d.infectionSS + '</div>' +
         d.mutBlockHtml +
         d.uniqueCardHtml +
+        // v10.0: вехи 25/50/100 — блок пороговых меток, как пороговые особенности NPC
+        (d.zombieMilestones.length > 0
+          ? '<div class="section-title">◈ Вехи (пороги 25/50/100)</div>' + d.zombieMilestones.map(function (m) {
+              return '<div class="npc2-ab thr-ab">◈ Веха ' + m.threshold + ' ур. — <b>«' + m.name + '»</b><br><span class="eq-detail">' + m.effect + '</span></div>';
+            }).join("")
+          : "") +
         '<div class="section-title">☠ Способности</div>' + abBlocks +
         '<div class="section-title">Навыки</div>' +
         '<div class="npc2-skills">' + skillPills + '</div>' +
