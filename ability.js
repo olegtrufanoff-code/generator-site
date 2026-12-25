@@ -125,11 +125,29 @@
     };
   }
 
+  // v9.6: классы листа разбиваются на ОТДЕЛЬНЫЕ имена («Авиатор, Бомбардир,
+  // Артиллерист, Сапёр» → 4 варианта) — в выпадающем списке и фильтре
+  // только ОДНО название в строке. Префиксы листа («Классы:/Виды:/Модели:»,
+  // «для …») срезаются, мусорные ведущие двоеточия убираются.
+  function abClsTokens(raw) {
+    var s = String(raw || "").replace(/[«»"“”]/g, " ");
+    s = s.replace(/(^|[;,./\n])\s*(?:для\s+)?(?:классы?|виды?|модели?|спецификация)\s*:\s*/gi, "$1");
+    s = s.replace(/(^|[;,./\n])\s*для\s+/gi, "$1");
+    return s.split(/[,;/\n]+/).map(function (t) {
+      return t.replace(/^[\s:—–-]+/, "").replace(/\s+/g, " ").trim();
+    }).filter(function (t) { return t.length >= 2; });
+  }
+
   function abRollOne(pool, filterRarity, filterClass, mileMode) {
     var filtered = pool.filter(function (r) {
       if (r.name === "") return false;
       if (filterRarity !== "Случайная" && abBaseRarity(r.rarity) !== filterRarity) return false;
-      if (filterClass !== "Случайный" && r.cls !== filterClass) return false;
+      if (filterClass !== "Случайный" && filterClass !== "—" &&
+          abClsTokens(r.cls).map(function (t) { return t.toLowerCase(); }).indexOf(String(filterClass).toLowerCase()) === -1) return false;
+      if (filterClass === "—") {
+        var c = String(r.cls || "").trim();
+        if (c !== "" && c !== "—") return false;
+      }
       if (mileMode === "без" && abIsMilestone(r)) return false;
       if (mileMode === "вехи" && !abIsMilestone(r)) return false;
       return true;
@@ -277,6 +295,7 @@
   globalThis.ABILITY_REC_FROM_ROW = abRecFromRow;
   globalThis.ABILITY_PARSE_TEXT = parseSkillText;
   globalThis.ABILITY_RENDER_CARD = abRenderCard;
+  globalThis.ABILITY_CLS_TOKENS = abClsTokens;
 
   // ---------- UI ----------
   if (typeof document !== "undefined" && document.getElementById) {
@@ -302,14 +321,18 @@
     function fillClasses() {
       if (!elCls) return;
       var pool = abBuildPool(selectedSources());
-      var seen = {}, names = [];
+      var seen = {}, names = [], hasDash = false;
       pool.forEach(function (r) {
         var c = String(r.cls || "").trim();
-        if (!c) return;
-        var k = c.toLowerCase();
-        if (seen[k]) return;
-        seen[k] = 1; names.push(c);
+        if (!c || c === "—") { if (c === "—") hasDash = true; return; }
+        var toks = abClsTokens(c);
+        for (var i = 0; i < toks.length; i++) {
+          var k = toks[i].toLowerCase();
+          if (seen[k]) continue;
+          seen[k] = 1; names.push(toks[i]);
+        }
       });
+      if (hasDash) names.push("—");
       names.sort(function (a, b) { return a.localeCompare(b, "ru"); });
       elCls.innerHTML = '<option value="Случайный">Случайный</option>';
       names.forEach(function (c) {
