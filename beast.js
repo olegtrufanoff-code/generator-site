@@ -55,11 +55,18 @@
       const j = Math.floor(Math.random() * (i + 1));
       const t = picks[i]; picks[i] = picks[j]; picks[j] = t;
     }
-    const out = picks.slice(0, 3);
+    const out = picks.slice(0, 3).map(function (s) { return { name: s, bonus: 5 }; });
     const sizeSkill = BEAST_SKILL_SIZE[size];
-    if (sizeSkill && out.indexOf(sizeSkill) === -1) out.push(sizeSkill);
+    if (sizeSkill && !out.some(function (o) { return o.name === sizeSkill; })) out.push({ name: sizeSkill, bonus: 5 });
     // обязательное владение группы (человекообразным — транспорт) выдаётся всегда
-    if (group && group.must && out.indexOf(group.must) === -1) out.push(group.must);
+    if (group && group.must && !out.some(function (o) { return o.name === group.must; })) out.push({ name: group.must, bonus: 5 });
+    // v9.9: ступени как у NPC (гл. 5.3): Опытный ~30%, Эксперт — уровень
+    // чемпионов мира, шанс 4% и максимум один на зверя; остальные Обученные
+    let expertGiven = false;
+    out.forEach(function (o) {
+      if (!expertGiven && Math.random() < 0.04) { o.bonus = 15; expertGiven = true; }
+      else if (Math.random() < 0.30) o.bonus = 10;
+    });
     return out;
   }
 
@@ -436,6 +443,18 @@
     return '<div class="res-track"><span class="rt-lbl">' + label + ':</span>' + cells + '</div>';
   }
 
+  // v9.9: пул ресурса — ячейка листа NPC («Пункты выносливости / стихии»):
+  // подпись, белый бокс с числом (contenteditable) и полоса-трекер.
+  // Клик по полосе тратит 1, Alt/Shift+клик возвращает (обработчик в index.html).
+  function poolCellHtml(label, pool) {
+    const max = Math.max(1, Math.floor(Number(pool) || 0));
+    return '<div class="pool-cell"><span class="pool-lbl">' + label + '</span>' +
+      '<div class="pool-row">' +
+      '<span class="pool-val" contenteditable="true" spellcheck="false" data-max="' + max + '">' + max + '</span>' +
+      '<span class="pool-track"><span class="pool-fill" style="width:100%"></span></span>' +
+      '</div></div>';
+  }
+
   function renderBeastCard(d) {
     (globalThis.NPC_ENSURE_CARD_STYLE || function () {})(); // v9.8: CSS листа NPC
     const CE = ' contenteditable="true" spellcheck="false"';
@@ -445,12 +464,17 @@
       ["W", "Мудрость"], ["C", "Харизма"]
     ];
     let statCells = "";
-    for (const s of STAT_ORDER) {
-      // v9.6: модификатор — КРУПНО, сырые очки — мелко под ним
+    // v9.9: раскладка листа NPC — двумя строками по 5 ячеек
+    const ROW1 = [["V", "Живучесть"], ["H", "Стойкость"], ["S", "Восприятие"], ["D", "Ловкость"], ["W", "Мудрость"]];
+    const ROW2 = [["P", "Сила"], ["E", "Выносливость"], ["I", "Интеллект"], ["N", "Стихия"], ["C", "Харизма"]];
+    function statCell(s) {
       const mod = d.stats[s[0]] !== undefined ? Math.floor((d.stats[s[0]] - 10) / 5) : 0;
       const modTxt = (mod >= 0 ? "+" : "−") + Math.abs(mod);
-      statCells += '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val">' + modTxt + '</div><div class="stat-mod">' + d.stats[s[0]] + '</div></div>';
+      return '<div class="stat"><div class="stat-name">' + s[1] + '</div><div class="stat-val"' + CE + '>' + modTxt + '</div><div class="stat-mod"' + CE + '>' + d.stats[s[0]] + '</div></div>';
     }
+    ROW1.forEach(function (s) { statCells += statCell(s); });
+    let statCells2 = "";
+    ROW2.forEach(function (s) { statCells2 += statCell(s); });
     // v9.8: акцент = стихия зверя (те же CSS-переменные, что у листа NPC)
     const styleVars = "--accent: " + d.elDef.col + "; --accent-glow: " + d.elDef.glow +
       "; --accent-bg: " + d.elDef.bg + "; --accent-text: " + d.elDef.text +
@@ -469,7 +493,13 @@
     let elBlocks = "";
     d.abilities.forEach(function (a) { elBlocks += '<div class="npc2-ab">' + abFmt(a) + '</div>'; });
     let skillPills = "";
-    d.skills.forEach(function (s) { skillPills += '<span class="npc2-pill"' + CE + '>' + s + '</span>'; });
+    // v9.9: навыки зверя — с бонусом и ступенью, как у NPC (Обученный/Опытный/Эксперт)
+    const skDeg = function (b) { return b >= 15 ? "Эксперт" : (b >= 10 ? "Опытный" : "Обученный"); };
+    d.skills.forEach(function (s) {
+      const nm = (typeof s === "string") ? s : s.name;
+      const bn = (typeof s === "string") ? 5 : (s.bonus || 5);
+      skillPills += '<span class="npc2-pill"' + CE + '>' + nm + ' <b>+' + bn + '</b> <span class="npc2-deg">' + skDeg(bn) + '</span></span>';
+    });
 
     return '' +
       '<div class="zcard npccard npc2" style="' + styleVars + '">' +
@@ -478,15 +508,19 @@
         '<div class="npc2-sub">Редкость: ' + d.rarity + ' (очки уровня ' + d.rarityCoeff + ') • Стихия: ' + d.selectedElement +
           ' (' + String(d.fit).toLowerCase() + ') • Размер: ' + d.beastSize + ' (база ' + d.beastBase + ')</div>' +
         '<div class="npc2-div"></div>' +
-        '<div class="statgrid">' + statCells + '</div>' +
+        // v9.9: раскладка листа NPC — vitals первой строкой, статы 5+5, пулы ячейками
         '<div class="vitals">' +
-          '<div class="vital"><span class="v-label">❤️ Хиты</span><span class="v-val">' + d.hp + '</span></div>' +
-          '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val">' + d.pz + '</span></div>' +
-          '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val">' + d.speed + ' м/с</span></div>' +
-          '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val">' + (d.initMod >= 0 ? "+" : "") + d.initMod + '</span></div>' +
+          '<div class="vital"><span class="v-label">❤️ Хиты</span><span class="v-val"' + CE + '>' + d.hp + '</span></div>' +
+          '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val"' + CE + '>' + d.pz + '</span></div>' +
+          '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val"' + CE + '>' + d.speed + ' м/с</span></div>' +
+          '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val"' + CE + '>' + (d.initMod >= 0 ? "+" : "") + d.initMod + '</span></div>' +
         '</div>' +
-        resTrackHtml('💧 Стихия (Н)', d.styxPool) +
-        resTrackHtml('💪 Выносливость (Е)', d.stats.E) +
+        '<div class="statgrid">' + statCells + '</div>' +
+        '<div class="statgrid" style="margin-bottom:0">' + statCells2 + '</div>' +
+        '<div class="pool-grid">' +
+          poolCellHtml('Пункты выносливости', d.stats.E) +
+          poolCellHtml('Пункты стихии', d.styxPool) +
+        '</div>' +
         '<div class="section-title">⚔ Атаки</div>' + abBlocks +
         '<div class="section-title">✨ Способности стихии</div>' + elBlocks +
         '<div class="section-title">🐾 Навыки и владения</div>' +
