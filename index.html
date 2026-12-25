@@ -99,7 +99,21 @@
   .v-label, .stat-name { display: block; font-size: .66rem; color: #8a8a96; font-weight: bold; text-transform: uppercase; letter-spacing: .3px; }
   .v-val, .stat-val { display: block; font-size: 1.08rem; font-weight: bold; color: #121214; margin-top: 2px; }
   .stat-mod { display: block; font-size: .74rem; color: var(--rarity-text-color); margin-top: 2px; }
-  .statgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+  .statgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 12px; }
+  /* v9.9: раскладка листа NPC — 2 строки статов по 5 ячеек + строка пулов */
+  .pool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .pool-cell { background: #f4f4f4; border: 1px solid #d6d6d6; border-radius: 10px; padding: 9px 10px; min-width: 0; }
+  .pool-lbl { display: block; font-size: .66rem; color: #8a8a96; font-weight: bold; text-transform: uppercase; letter-spacing: .3px; text-align: center; margin-bottom: 6px; }
+  .pool-row { display: flex; align-items: stretch; gap: 6px; }
+  .pool-val {
+    min-width: 36px; width: 36px; background: #ffffff; border: 1px solid #c9c9d2; border-radius: 6px;
+    text-align: center; font-weight: bold; color: #121214; padding: 3px 2px; font-size: .95rem;
+  }
+  .pool-track {
+    flex: 1; background: #e4e4e9; border: 1px solid #d6d6d6; border-radius: 6px;
+    position: relative; height: 30px; overflow: hidden; cursor: pointer; user-select: none;
+  }
+  .pool-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--rarity-color, #2e7d32); opacity: .4; border-radius: 6px 0 0 6px; }
   .immunity-line { font-size: .85rem; color: #5e5e6e; margin: 10px 0; }
   .mut-box {
     background: #f6f6f6; border-left: 3px solid var(--rarity-color); border-radius: 0 10px 10px 0;
@@ -172,6 +186,8 @@
   details.columns summary { cursor: pointer; color: var(--accent2); font-size: 14px; }
   details.columns .table-scroll { margin-top: 8px; }
   .menu-list { columns: 2; column-gap: 24px; font-size: 13.5px; color: #c9c9d4; margin: 8px 0 0; padding-left: 20px; }
+  /* v9.9: строки сундуков мира/умений, добавляемые из JS */
+  .chest-line { padding: 4px 0; border-bottom: 1px dashed var(--line); font-size: 13px; color: #c9c9d4; }
   .menu-list li { margin-bottom: 3px; break-inside: avoid; }
   @media (max-width: 640px) { .menu-list { columns: 1; } }
 
@@ -294,7 +310,9 @@
 
   @media (max-width: 640px) {
     .panel { grid-template-columns: 1fr; }
-    .vitals, .statgrid { grid-template-columns: repeat(2, 1fr); }
+    .vitals { grid-template-columns: repeat(2, 1fr); }
+    .statgrid { grid-template-columns: repeat(3, 1fr); }
+    .pool-grid { grid-template-columns: 1fr; }
     .zname { font-size: 1.35rem; }
     .card-slot .zcard { padding: 18px 16px; }
     .tab { padding: 8px 12px; font-size: 13px; }
@@ -747,6 +765,10 @@
     </div>
     <div class="card-slot" id="wCardSlot" hidden></div>
     <div class="info-card">
+      <h2>Сундук Мира (последние генерации)</h2>
+      <div id="wChest"></div>
+    </div>
+    <div class="info-card">
       <h2>Как работает «Мир»</h2>
       <p>Четыре генератора на одних данных монолита v8.62. <b>Локация</b> — название-конструктор (состояние + тип места), фон из 24 стихий, особенность, 1–3 обитателя (звери из 1000 видов, зомби, NPC уровнем рядом с группой) и мини-лут; ТН проверок 15 (18 с 25 уровня), опыт = уровень × редкость (гл. 15.3). <b>Событие</b> — 10 типов (засада, торговец, находка, ловушка, аномалия стихии, облава Системы…) с механикой на проверках характеристик и наградой. <b>Ингредиент</b> — часть подбирается ПОД вид (перо — птицы, чешуя — рептилии и рыбы, жетон — люди), эффект зависит от редкости, цена в ОР. <b>Лут</b> — валюта в ОР, 2–4 предмета из 951 базы «Справочника», шанс ингредиента и Жемчуга Развития (с 10 уровня). Карточки — единый стиль с остальными вкладками, у каждой PNG.</p>
     </div>
@@ -946,9 +968,24 @@
 
   // v9.7: шкалы-трекеры (Е / Н / Стихия / ресурсы NPC) — клик по клетке
   // отмечает трату, повторный клик снимает. Работает на всех вкладках сразу.
+  // v9.9: pool-ячейки листа NPC («Пункты выносливости / духа…») — клик по
+  // полосе тратит 1 пункт, Alt/Shift+клик возвращает, число в белом боксе
+  // можно вписать вручную (contenteditable).
   document.addEventListener("click", function (ev) {
     var t = ev.target;
     if (t && t.classList && t.classList.contains("rt-cell")) t.classList.toggle("spent");
+    var tr = t && t.closest ? t.closest(".pool-track") : null;
+    if (tr) {
+      var cell = tr.closest(".pool-cell");
+      var val = cell ? cell.querySelector(".pool-val") : null;
+      var fill = tr.querySelector(".pool-fill");
+      if (!val) return;
+      var max = Math.max(1, parseInt(val.getAttribute("data-max"), 10) || 1);
+      var cur = Math.max(0, parseInt(val.textContent, 10) || 0);
+      cur = (ev.altKey || ev.shiftKey) ? Math.min(max, cur + 1) : Math.max(0, cur - 1);
+      val.textContent = cur;
+      if (fill) fill.style.width = Math.round(100 * cur / max) + "%";
+    }
   });
 
   // v9.5: КАЖДАЯ СТРОКА КАЖДОЙ КАРТОЧКИ — ручное редактирование.
