@@ -153,7 +153,97 @@ function scPickPrefix(path, tier, gender, baseName) {
 //    со «сломанным» Типом на листе больше не остаются без урона и статов).
 //    Статы оружия (дальность/магазин/перезарядка/пробитие) пишутся в
 //    it.stats — карточка показывает их РЯДОМ С УРОНОМ, а не в описании. ──
+// ── v9.6: БАЛАНС РЕДКОСТИ И СИЛЫ ОРУЖИЯ (гл. 9.2, просьба хозяина «при обычной
+//    редкости — слабое, при легендарной — сильное») ──
+//    Раньше база оружия бралась случайно и «Пистолет» мог выпасть Легендарным,
+//    а «Плазменная винтовка» — Обычной (minRar поднимал редкость вопреки выбору),
+//    и разница тиражей сводилась к бонусу +0…+6. Теперь у каждой базы есть
+//    ГРУППА СИЛЫ по кубику профиля, и база подменяется под редкость:
+//    Обычная = слабое (1к6-2/1к6-1: дубинка, кинжал, пистолет),
+//    Необычная = 1к6, Редкая = 1к10-2/1к10-1, Эпическая = 1к10,
+//    Легендарная/Уникальная = самое сильное из пула (1к10, 1к10+1).
+//    Работает в обе стороны: слабая база на высокой редкости меняется на
+//    сильную, сильная (minRar) на низкой — на слабую своего пути.
+function itWeaponPowerBand(dmg) {
+  var m = String(dmg || "").match(/(\d*)\s*[dдкk]\s*(\d+)(?:\s*([+-])\s*(\d+))?/i);
+  if (!m) return 1;
+  var n = Number(m[1]) || 1, d = Number(m[2]) || 6;
+  var mod = m[3] ? (m[3] === "+" ? 1 : -1) * (Number(m[4]) || 0) : 0;
+  var avg = n * (d + 1) / 2 + mod;
+  if (avg <= 2.6) return 0;   // 1к6-2, 1к6-1
+  if (avg <= 3.6) return 1;   // 1к6
+  if (avg <= 4.6) return 2;   // 1к10-2, 1к10-1
+  if (avg <= 5.6) return 3;   // 1к10
+  return 4;                   // 1к10+1
+}
+// Предпочтительные группы силы для редкости: 0=Обычная … 5=Уникальная.
+// Легендарная/Уникальная сначала ищут самый сильный ранг (1к10+1), потом 1к10.
+var IT_WEAPON_BAND_PREF = [[0, 1], [1, 0, 2], [2, 1, 3], [3, 2, 1], [4, 3, 2], [4, 3, 2]];
+// Анти-повтор подмен: одна и та же база не должна выпадать партией подряд
+var IT_WSWAP_RECENT = [];
+function _itWswapRemember(name) {
+  IT_WSWAP_RECENT.push(String(name).toLowerCase());
+  if (IT_WSWAP_RECENT.length > 8) IT_WSWAP_RECENT.shift();
+}
+// Подмена базы оружия под редкость (та же строка пула «Справочника», тот же
+// путь — приоритет). Возвращает новую строку или null (подмена не нужна/невозможна).
+function itSwapWeaponRowForRarity(row, rIdx) {
+  if (!row || row._synth) return null;                 // синтезированные заготовки не трогаем
+  if (typeof scLoad !== "function" || typeof itWeaponProfile !== "function") return null;
+  rIdx = Math.max(0, Math.min(5, Math.round(Number(rIdx) || 0)));
+  var tLow = itNorm(row.type), sLow = itNorm(row.slot);
+  var prof0 = itWeaponProfile(row.name);
+  var typeSaysOther = /артефакт|аксессуар|расходник|брон/.test(tLow);
+  var isWpn = tLow.indexOf("оруж") !== -1 ||
+              (!typeSaysOther && (sLow.indexOf("оруж") !== -1 || (prof0 && prof0.focus === true)));
+  if (!isWpn) return null;
+  // группа силы — по ЧИСТОЙ базе (без бонуса редкости: «1к6+6» у Легендарной —
+  // всё равно слабая база 1к6, и её надо подменять)
+  var curBand = prof0 ? itWeaponPowerBand(prof0.dmg)
+                      : itWeaponPowerBand(itCapWildDmg(row.dmgPz || "1к6", 0, row.name + " " + (row.desc || "")));
+  var pref = IT_WEAPON_BAND_PREF[rIdx] || [];
+  if (pref.length === 0) return null;
+  // кандидаты: оружейные строки пула, портящие minRar-порог (иначе редкость
+  // снова поднимется вопреки выбору) и свежевыданные
+  var isWeaponRow = function (r) {
+    var pT = itNorm(r.type), pS = itNorm(r.slot);
+    if (r._synth) return false;
+    var pProf = itWeaponProfile(r.name);
+    var pOther = /артефакт|аксессуар|расходник|брон/.test(pT);
+    return pT.indexOf("оруж") !== -1 || (!pOther && (pS.indexOf("оруж") !== -1 || (pProf && pProf.focus === true)));
+  };
+  var okBand = function (r) {
+    var pProf = itWeaponProfile(r.name);
+    var band = pProf ? itWeaponPowerBand(pProf.dmg)
+                     : itWeaponPowerBand(itCapWildDmg(r.dmgPz || "1к6", 0, r.name + " " + (r.desc || "")));
+    if (band !== r._wband) r._wband = band;
+    if (band !== this.b) return false;
+    if (pProf && pProf.minRar && pProf.minRar > rIdx) return false;
+    if (IT_WSWAP_RECENT.indexOf(String(r.name).toLowerCase()) !== -1 && this.relax === 0) return false;
+    return String(r.name).toLowerCase() !== String(row.name).toLowerCase();
+  };
+  var all = scLoad().items.filter(isWeaponRow);
+  var samePath = all.filter(function (r) { return r.path === row.path; });
+  var srcs = [samePath, all];
+  for (var t = 0; t < srcs.length; t++) {
+    for (var b = 0; b < pref.length; b++) {
+      var hits = srcs[t].filter(okBand, { b: pref[b], relax: t });
+      if (hits.length > 0) {
+        // лучшая доступная группа совпала с текущей — база уже соответствует редкости
+        if (pref[b] === curBand) return null;
+        var hit = hits[Math.floor(Math.random() * hits.length)];
+        _itWswapRemember(hit.name);
+        return hit;
+      }
+    }
+  }
+  return null;
+}
+
 function scBuildFromRow(row, rIdx, level) {
+  // v9.6: база оружия подбирается ПОД редкость — редкость определяет силу
+  var _wsw96 = (typeof itSwapWeaponRowForRarity === "function") ? itSwapWeaponRowForRarity(row, rIdx) : null;
+  if (_wsw96) row = _wsw96;
   // v7.16: РЕДКОСТЬ ТЯЖЁЛОГО ОГНЕСТРЕЛА — не ниже minRar профиля. «Список
   // базового системного оружия (Обычный ранг)» содержит только пистолет и
   // винтовку; штурмовое/снайперское/пулемётное оружие — НЕобычный ранг.
@@ -276,12 +366,14 @@ function scBuildFromRow(row, rIdx, level) {
 // одна кость (к6 одноручное / к10 двуручное) + бонус редкости (+0…+6).
 function itCapWildDmg(dmg, rIdx, hint) {
   var s = String(dmg || "").trim();
-  if (!s) return s;
-  var m = s.match(/^(\d*)\s*[dдкk]\s*(6|10)(?:\s*([+-])\s*(\d+))?(?:\s+(.*))?$/i);
-  if (!m) return s;                       // не распознали — оставили как было
-  var h = itNorm(hint);
+  var h = itNorm(hint || "");
   var two = /двуручн|двуруц|2 руки|двумя руками|тяжел/.test(h);
   var one = /одноручн|1 рука|одной рукой|легк|кинжал|стилет|коротк/.test(h);
+  if (!s) return s;
+  var m = s.match(/^(\d*)\s*[dдкk]\s*(6|10)(?:\s*([+-])\s*(\d+))?(?:\s+(.*))?$/i);
+  // v9.7: неканоничная кость («1к8 излучением» у «Кадило очищения») — дикий кап
+  // всё равно оставляет ОДНУ кость к6/к10, как требует канон гл. 9.2
+  if (!m) return "1d" + (two && !one ? 10 : 6);
   var d = Number(m[2]);
   if (two && !one) d = 10;
   else if (one && !two) d = 6;
@@ -357,7 +449,7 @@ function itParseType(s, items) {
 function itSynthRow(name, gender, type, slot, path, desc, stat, mech, dmgPz) {
   return { name: name, gender: gender, type: type, slot: slot, path: path,
            desc: desc, stat: stat || "", stat2: "", mech: mech || "",
-           dmgPz: dmgPz || "", uni: "" };
+           dmgPz: dmgPz || "", uni: "", _synth: true }; // v9.6: синтез не участвует в подмене оружия
 }
 
 function itSynthPool(path, type, slotWant) {

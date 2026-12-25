@@ -142,6 +142,8 @@
     "Легендарная": "--rarity-color:#e65100;--rarity-glow:rgba(230,81,0,.3);--rarity-bg:#fff3e0;--rarity-text-color:#e65100;--card-bg-gradient:linear-gradient(135deg,#ffffff 65%,#fef3e0 100%);",
     "Уникальная":  "--rarity-color:#ff8f00;--rarity-glow:rgba(255,143,0,.3);--rarity-bg:#fff8e1;--rarity-text-color:#ff6f00;--card-bg-gradient:linear-gradient(135deg,#ffffff 65%,#fff8e1 100%);"
   };
+  // v9.6: палитра доступна карточкам NPC (единый стиль предметов на всех вкладках)
+  globalThis.ITEM_RARITY_VARS = RARITY_VARS;
 
   function renderItemCard(it) {
     var vars = RARITY_VARS[String(it.rarity || "").trim()] || RARITY_VARS["Обычная"];
