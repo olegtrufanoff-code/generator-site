@@ -136,15 +136,17 @@ function npcSkillBudget(level) {
 function npcSkillCount(level) {
   return Math.min(3 + Math.floor(level / 4), 14);
 }
-// Эксперты (+15): с 12 ур. один, далее +1 за каждые 15 уровней (кап 6).
-// Эпическая/Легендарная редкость специализации +1 эксперт, Уникальная +2.
+// Эксперты (+15) — v9.9: «Экспертность — это уровень чемпионов мира и
+// олимпийских чемпионов», поэтому ОЧЕНЬ редка: только с 25 уровня и с шансом
+// 5% (Эпическая/Легендарная специализация — 10%, Уникальная — 15%), максимум 1.
+// До 25 уровня Экспертов нет вовсе; ручной выбор навыка игроком остаётся возможен.
 function npcExpertCount(level, specRarity) {
-  if (level < 12) return 0;
-  var n = 1 + Math.min(Math.floor((level - 12) / 15), 5);
+  if (level < 25) return 0;
   var r = (specRarity || "").toString();
-  if (r.indexOf("Эпич") === 0 || r.indexOf("Легендар") === 0) n++;
-  else if (r.indexOf("Уникаль") === 0) n += 2;
-  return n;
+  var chance = 0.05;
+  if (r.indexOf("Эпич") === 0 || r.indexOf("Легендар") === 0) chance = 0.10;
+  else if (r.indexOf("Уникаль") === 0) chance = 0.15;
+  return Math.random() < chance ? 1 : 0;
 }
 // Цена ступени в очках (гл. 5.3): +5=1, +10=3, +15=5
 function npcSkillCost(bonus) {
