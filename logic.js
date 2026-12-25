@@ -168,10 +168,11 @@ function npcSkillCost(bonus) {
 // повторные буквы навыков не дают):
 //   P→Атлетика, D→Скрытность, S→Проницательность, H→Выживание,
 //   V→Выживание, N→Запугивание, E→Атлетика, I→Анализ (интеллект).
-// Драка: ТОЛЬКО у зомби с заглавной P (Сила) или D (Ловкость) — и только
-// «владение» +5 Обученный, ступень НЕ РАСТЁТ никогда (иначе мертвецы
-// получаются слишком сильными). Остальным зомби Драка не выдаётся даже
-// случайно (исключена из пула добора).
+// Драка: ТОЛЬКО у зомби с заглавной P (Сила) или D (Ловкость) — и растёт
+// ступенями по уровню КАК У NPC (v10.0, «подними навыки как у НПС под атаки»):
+// Обученный +5 (до 4 ур.), Опытный +10 (с 5 ур.), Эксперт +15 (с 12 ур.) —
+// именно этот навык идёт в параметр Атаки. Остальным зомби Драка не выдаётся
+// даже случайно (исключена из пула добора).
 function zombieSkillsText(skills) {
   return skills.map(function(s) {
     const tier = s.bonus >= 15 ? "Эксперт" : (s.bonus >= 10 ? "Опытный" : "Обученный");
@@ -188,7 +189,7 @@ function buildZombieSkills(occCapital, levelVal, rarity) {
     const name = ZOMBIE_LETTER_SKILLS[l];
     if (name && (occCapital[l] || 0) > 0 && priority.indexOf(name) === -1) priority.push(name);
   }
-  // 2) Драка — только у P/D и только «владение» (+5, не растёт)
+  // 2) Драка — только у P/D; ступень растёт по уровню как у NPC (под атаки)
   const hasBrawl = (occCapital.P > 0 || occCapital.D > 0);
   const slots = hasBrawl ? count - 1 : count; // Драка занимает один слот
   // 3) Добор случайными навыками из реестра 24 (без Драки и уже взятых)
@@ -210,18 +211,19 @@ function buildZombieSkills(occCapital, levelVal, rarity) {
     if (bonus > tierCap) bonus = tierCap;
     skills.push({ name: names[i], bonus: bonus, manual: false });
   }
-  if (hasBrawl) skills.unshift({ name: "Драка", bonus: 5, manual: true });
-  // 5) Контроль бюджета (гл. 5.3) — как у NPC: срезаем ступени только у
-  //    АВТО-навыков; «владение» Дракой (+5) бюджет не трогает никогда
+  // v10.0: Драка — боевой навык зомби (в параметре Атаки), ступень по уровню;
+  // участвует в бюджете как авто-навык, но режется последней (первая в списке)
+  if (hasBrawl) skills.unshift({ name: "Драка", bonus: tierCap, manual: false });
+  // 5) Контроль бюджета (гл. 5.3) — как у NPC: срезаем ступени у АВТО-навыков
+  //    С КОНЦА списка (приоритетные навыки и Драка в начале режутся последними)
   let budget = npcSkillBudget(levelVal);
   let spent = skills.reduce(function(sum, s) { return sum + npcSkillCost(s.bonus); }, 0);
   let guard = 0;
   while (spent > budget && guard < 100) {
     guard++;
-    let idx = -1, cur = 5;
-    for (let i = 0; i < skills.length; i++) {
-      if (skills[i].manual || skills[i].bonus <= 5) continue;
-      if (skills[i].bonus >= cur) { cur = skills[i].bonus; idx = i; }
+    let idx = -1;
+    for (let i = skills.length - 1; i >= 0; i--) {
+      if (!skills[i].manual && skills[i].bonus > 5) { idx = i; break; }
     }
     if (idx === -1) break;
     skills[idx].bonus = skills[idx].bonus === 15 ? 10 : 5;
