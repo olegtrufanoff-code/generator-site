@@ -275,6 +275,7 @@
     function showCards(recs) {
       if (!elCard) return;
       elCard.innerHTML = recs.map(renderCard).join('<div style="height:14px"></div>');
+      elCard.hidden = false; // v9.9: контейнер в разметке hidden — без этого карточки не видны
     }
 
     if (btnGo) btnGo.addEventListener("click", function () {
