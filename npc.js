@@ -269,11 +269,8 @@
     if (msAdd.length > 0) classAbFinal = msAdd.concat(classAbFinal);
     var abilities = { label: abPools.label, slots: abilitySlots, classAbilities: classAbFinal, source: abPools.source };
 
-    // синергии (v7.10) — пары «способность → предмет» на лету
-    var synAbilityNames = abilitySlots.filter(function (a) { return a && !a._empty; }).map(function (a) { return a.name; })
-      .concat(classAbFinal.map(function (a) { return a.name; }));
-    var synergyExtras = npcSynergyItems(null, synAbilityNames, npcPath);
-    if (synergyExtras.length > 0) extras.push.apply(extras, synergyExtras);
+    // v9.9: предметы-синергии («Кристальный фокус (синергия: …)») убраны из
+    // выдачи NPC по правке хозяина — лишний шум в экипировке и сундуке.
 
     if (msWarns.length > 0) manualAbWarns.push(msWarns.join("\n"));
     if (manualAbWarns.length > 0) warns.push("Ручной подбор способностей:\n" + manualAbWarns.join("\n\n"));
@@ -422,6 +419,22 @@
     return '<div class="res-track"><span class="rt-lbl">' + label + ':</span>' + cells + '</div>';
   }
 
+  // v9.9: пул ресурса — ячейка листа NPC («Пункты выносливости / духа»):
+  // подпись, белый бокс с числом (contenteditable) и полоса-трекер вместо
+  // шкалы из номеров. Клик по полосе тратит 1, Alt/Shift+клик возвращает.
+  function poolCellHtml(label, pool) {
+    var max = Math.max(1, Math.floor(Number(pool) || 0));
+    return '<div class="pool-cell"><span class="pool-lbl">' + label + '</span>' +
+      '<div class="pool-row">' +
+      '<span class="pool-val" contenteditable="true" spellcheck="false" data-max="' + max + '">' + max + '</span>' +
+      '<span class="pool-track"><span class="pool-fill" style="width:100%"></span></span>' +
+      '</div></div>';
+  }
+  function resGenitive(s) {
+    var map = { "Дух": "духа", "Энергия": "энергии", "Биоэнергия": "биоэнергии" };
+    return map[s] || ("ресурса (" + s + ")");
+  }
+
   function renderCard(d) {
     ensureNpcCardStyle();
     // v9.6: подпись характеристики — как в системе: «Дух» (без листовой аббревиатуры)
@@ -438,29 +451,37 @@
     h += '<div class="npc2-sub"' + CE + '>' + (d.specName ? esc(d.typeLabel) + ': ' + esc(d.specName) + ' <span style="color:' + rarColor(d.specRarity) + '">[' + esc(d.specRarity) + ']</span>' : 'без специализации (с 10 ур.)') + '</div>';
     h += '<div class="npc2-div"></div>';
     h += '<div class="npc2-desc"' + CE + '>«' + esc(d.descText) + '»</div>';
-    // стат-сетка: ЕДИНЫЙ стиль с зомби и животными — модификатор КРУПНО,
-    // сырые очки мелко под ним (база+экз. — в скобках)
-    h += '<div class="statgrid">';
-    d.statOrder.forEach(function (s) {
+    // v9.9: раскладка листа NPC — боевые параметры ПЕРВОЙ строкой, затем
+    // статы двумя строками по 5 ячеек, затем пулы строкой ячеек (не шкалой):
+    //   1: Хиты · ПЗ · Скорость · Инициатива
+    //   2: Живучесть · Стойкость · Восприятие · Ловкость · Мудрость
+    //   3: Сила · Выносливость · Интеллект · ресурс пути (Дух/…) · Харизма
+    //   4: Пункты выносливости · Пункты духа (ячейки с полосой, как на листе)
+    function statCellHtml(s) {
       var eq = d.statBonus[s] || 0;
       var m = npcStatMod(d.totalStats[s]);
-      h += '<div class="stat"><div class="stat-name">' + esc(stLbl(s)) + '</div>' +
+      return '<div class="stat"><div class="stat-name">' + esc(s) + '</div>' +
         '<div class="stat-val"' + CE + '>' + (m >= 0 ? "+" : "−") + Math.abs(m) + '</div>' +
         '<div class="stat-mod"' + CE + '>' + d.totalStats[s] +
         (eq > 0 ? ' (' + (d.totalStats[s] - eq) + '+' + eq + ' экз.)' : '') + '</div>' +
         '</div>';
-    });
-    h += '</div>';
-    // боевые параметры — те же 4 плашки, что у зомби и животных
+    }
     h += '<div class="vitals">';
     h += '<div class="vital"><span class="v-label">❤️ Хиты</span><span class="v-val"' + CE + '>' + d.hp + '</span></div>';
     h += '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val"' + CE + '>' + d.totalPz + '</span></div>';
-    h += '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val"' + CE + '>+' + d.initMod + '</span></div>';
     h += '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val"' + CE + '>' + d.speed + ' м/с</span></div>';
+    h += '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val"' + CE + '>+' + d.initMod + '</span></div>';
     h += '</div>';
-    // шкалы-трекеры: ресурс пути и Выносливость — отмечать траты кликом
-    h += resTrackHtml('🟢 ' + esc(d.resourceStat) + ' (СС ' + d.resistDC + ')', d.resPool);
-    h += resTrackHtml('💪 Выносливость (Е)', d.stamPool);
+    h += '<div class="statgrid">';
+    ["Живучесть", "Стойкость", "Восприятие", "Ловкость", "Мудрость"].forEach(function (s) { h += statCellHtml(s); });
+    h += '</div>';
+    h += '<div class="statgrid" style="margin-bottom:0">';
+    ["Сила", "Выносливость", "Интеллект", d.resourceStat, "Харизма"].forEach(function (s) { h += statCellHtml(s); });
+    h += '</div>';
+    h += '<div class="pool-grid">';
+    h += poolCellHtml('Пункты выносливости', d.stamPool);
+    h += poolCellHtml('Пункты ' + resGenitive(d.resourceStat), d.resPool);
+    h += '</div>';
     h += '<div class="npc2-line"' + CE + '>🗡 Атака: +' + d.attackMod + ' (' + esc(d.attackDetail) + ') • Урон: ' + esc(d.displayDamage) + dmgTag + '</div>';
     h += '<div class="npc2-line"' + CE + '>👁 Пассивное восприятие: ' + d.passivePerc + '</div>';
     // навыки — белые пилюли, бонус золотым
@@ -478,14 +499,13 @@
     d.abilities.slots.forEach(function (ab) {
       sn++;
       if (ab._empty) { h += '<div class="npc2-ab empty">' + sn + ': — ' + (ab._reserved ? '(не используется)' : '(пусто)') + '</div>'; return; }
-      var man = ab._manual ? ' <span class="ab-man">✍ вручную</span>' : "";
-      h += '<div class="npc2-ab"><span class="npc2-ab-name">' + esc(ab.name) + '</span> <i class="npc2-ab-rar">(' + esc(ab.rarity) + ')</i>' + man + abBody(ab) + '</div>';
+      // v9.9: пометка «✍ вручную» убрана со строк умений (правка хозяина)
+      h += '<div class="npc2-ab"><span class="npc2-ab-name">' + esc(ab.name) + '</span> <i class="npc2-ab-rar">(' + esc(ab.rarity) + ')</i>' + abBody(ab) + '</div>';
     });
     h += '<div class="section-title">⭐ Классовые ' + esc(d.abilities.label.toLowerCase()) + '</div>';
     if (d.abilities.classAbilities.length > 0) {
       d.abilities.classAbilities.forEach(function (ab) {
-        var man = ab._manual && !ab._milestone ? ' <span class="ab-man">✍ вручную</span>' : "";
-        h += '<div class="npc2-ab class-ab"><span class="npc2-ab-name">' + esc(ab.name) + '</span> <i class="npc2-ab-rar">(' + esc(ab.rarity) + ')</i>' + man + abBody(ab) + '</div>';
+        h += '<div class="npc2-ab class-ab"><span class="npc2-ab-name">' + esc(ab.name) + '</span> <i class="npc2-ab-rar">(' + esc(ab.rarity) + ')</i>' + abBody(ab) + '</div>';
       });
     } else {
       h += '<div class="npc2-ab empty">⭐ ' + (d.level >= 10 ? 'не найдены' : '— (до 10 ур.)') + '</div>';
@@ -539,7 +559,14 @@
           typeof npcArtifactStatBonuses === "function") {
         list = npcArtifactStatBonuses(it.characteristics);
       }
-      return list || [];
+      // v9.9: нормализация форм — {stat, val} (npcArtifactStatBonuses) и
+      // {stat, v} (items-core) приводятся к {stat, v}; иначе карточка печатает «+undefined»
+      var out = list || [];
+      return out.map(function (b) {
+        if (!b || typeof b !== "object") return { stat: String(b || ""), v: 0 };
+        var v = (b.v != null) ? b.v : ((b.val != null) ? b.val : ((b.value != null) ? b.value : (b.bonus != null ? b.bonus : 0)));
+        return { stat: b.stat || b.name || "", v: Number(v) || 0 };
+      }).filter(function (b) { return b.stat && b.v > 0; });
     }
     function effTextOf(it) {
       if (!it || !it.characteristics || it.characteristics === "—") return "";
