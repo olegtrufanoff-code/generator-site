@@ -387,7 +387,7 @@
     const elAb = elDef.ab.map(function (t) {
       return t.replace("{atk}", atkDice).replace("{big}", bigDice).replace("{tn}", String(tierTN))
         .replace("{modN}", fMod(modN)).replace("{shell}", String(5 + tierIdx * 2))
-        .replace("{thorn}", String(3 + tierIdx)).replace("{heal}", tierIdx >= 2 ? "2к10" : "2к8");
+        .replace("{thorn}", String(3 + tierIdx)).replace("{heal}", tierIdx >= 2 ? "2к10" : "2к6+2"); // v10.1: к8 запрещены — только к6/к10 (средний 9 сохранён)
     });
     // v8.27: способности берутся из пула стихии (7 шт.) случайно и БЕЗ повторов
     const abPool = elAb.slice();
@@ -543,11 +543,13 @@
     d.abilities.forEach(function (a) { elBlocks += '<div class="npc2-ab">' + abFmt(a) + '</div>'; });
     let skillPills = "";
     // v9.9: навыки зверя — с бонусом и ступенью, как у NPC (Обученный/Опытный/Эксперт)
+    // v10.1: боевой навык (Драка) помечается «→ в атаке», ровно как в карточке NPC
     const skDeg = function (b) { return b >= 15 ? "Эксперт" : (b >= 10 ? "Опытный" : "Обученный"); };
     d.skills.forEach(function (s) {
       const nm = (typeof s === "string") ? s : s.name;
       const bn = (typeof s === "string") ? 5 : (s.bonus || 5);
-      skillPills += '<span class="npc2-pill"' + CE + '>' + nm + ' <b>+' + bn + '</b> <span class="npc2-deg">' + skDeg(bn) + '</span></span>';
+      const used = (nm === "Драка") ? ' <span class="npc2-used">→ в атаке</span>' : "";
+      skillPills += '<span class="npc2-pill"' + CE + '>' + nm + ' <b>+' + bn + '</b> <span class="npc2-deg">' + skDeg(bn) + '</span>' + used + '</span>';
     });
 
     return '' +
@@ -573,6 +575,8 @@
           poolCellHtml('Пункты стихии', d.styxPool) +
         '</div>' +
         '<div class="npc2-line"' + CE + '>🗡 Атака: +' + d.attackMod + ' (' + d.attackDetail + ') • Урон: ' + d.beastDamage + '</div>' +
+        // v10.1: навыки — пилюлями сразу ПОД строкой атаки, как на листе NPC
+        '<div class="npc2-skills">' + skillPills + '</div>' +
         '<div class="section-title">⚔ Атаки</div>' + abBlocks +
         '<div class="section-title">✨ Способности стихии</div>' + elBlocks +
         // v10.0: вехи 25/50/100 — блок пороговых способностей, как у NPC
@@ -581,8 +585,6 @@
               return '<div class="npc2-ab thr-ab">◈ Веха ' + m.threshold + ' ур. — ' + abFmt(m.text) + '</div>';
             }).join("")
           : "") +
-        '<div class="section-title">🐾 Навыки и владения</div>' +
-        '<div class="npc2-skills">' + skillPills + '</div>' +
         '<div class="npc2-xp"' + CE + '>💎 Опыт за зверя: ' + d.orPoints + ' ОР</div>' +
         '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>' +
       '</div>';

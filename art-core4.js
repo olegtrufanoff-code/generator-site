@@ -219,6 +219,24 @@ function _rollArtifactCore(inputs, ability, forcedBase) {
 
   var slot = base.slot || "—";
 
+  // ── v9.7: ДОМЕННОЕ ВЕТО — «серьга даёт удар крылом» не собирается ──
+  //     Если база конфликтует с доменом способности (украшение + физический
+  //     удар и т.п.), способность перебирается под базу (темы + вето,
+  //     редкость соблюдается). Форсированная синергией база не проверяется —
+  //     выбор хозяина листа нерушим. Пара инверсии уже проветирована
+  //     (_bestThematicPairFromRows), здесь страхуем случайный первичный ролл.
+  if (!forcedBase && ability && ability.found && _domainConflict(base, _abilityConflictText(ability))) {
+    var fixAb7 = _pickAbilityForArtifact(path, rarity, base.theme || [], pinned, base);
+    if (fixAb7 && fixAb7.found && !_domainConflict(base, _abilityConflictText(fixAb7))) {
+      ability = fixAb7;
+      abilitySwap = fixAb7;
+      abilityName = String(fixAb7.name || "").trim();
+      abilityText = abilityName + " " + String(fixAb7.explanation || "") + " " +
+                    String(fixAb7.effect || "") + " " + String(fixAb7.activation || "");
+      detected = _detectRegion(abilityText, abilityName);
+    }
+  }
+
   // ── v9.5: РЕДКОСТЬ ОРУЖИЯ-АРТЕФАКТА — НЕ НИЖЕ minRar ПРОФИЛЯ (перенос
   //     v7.16 из генератора предметов по просьбе хозяина «редкость обычная,
   //     а винтовка сильная» — теперь и на вкладке «Артефакты»). Канон оружия
@@ -239,7 +257,7 @@ function _rollArtifactCore(inputs, ability, forcedBase) {
     if (minR5 > 0 && rIdx < minR5) {
       rarity = ART_RARITIES[Math.min(minR5, ART_RARITIES.length - 1)];
       rIdx = ART_RARITIES.indexOf(rarity);
-      var reAb5 = _pickAbilityForArtifact(path, rarity, base.theme || [], true);
+      var reAb5 = _pickAbilityForArtifact(path, rarity, base.theme || [], true, base);
       if (reAb5 && reAb5.found) {
         ability = reAb5;
         abilitySwap = reAb5;
@@ -403,7 +421,7 @@ var ART_ABILITY_RARITY_ORDER = {
 // Очки тематического соответствия: сколько стемов темы встречается в тексте.
 // v8.12: вложенные стемы дают ОДНО очко («сокруш» уже покрыл «круш» в том
 // же слове, «выстрел» покрыл «стрел») — раньше базы с вложенными стемами
-// собирали фиктивные очки и вытесняли остальные предметы («4 из 5 — молот").
+// собирали фиктивные очки и вытесняли остальные предметы («4 из 5 — молот»).
 function _themeScoreText(text, themes) {
   if (!themes || !themes.length) return 0;
   var hay = String(text || "").toLowerCase();

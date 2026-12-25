@@ -251,7 +251,19 @@
     var descText = getNPCDescription(npcPath, specName, level);
 
     // вехи и классовые (v7.7/v7.9)
-    var msSettings = { 25: npcMilestoneSetting(msRaw), 50: npcMilestoneSetting(msRaw), 100: npcMilestoneSetting(msRaw) };
+    // v10.0: вехи — ЧЕКБОКСЫ порогов «есть / нет» (25/50/100) без выбора
+    // умений-вех: inp.milestoneFlags = {25:bool, 50:bool, 100:bool}.
+    // Отмеченный порог → mode "auto" (авто-вехи этого порога из пула класса,
+    // npcMilestoneAbilities §2), неотмеченный → mode "off" (веха подавлена,
+    // классовый слот порога не расходуется — classAbilityCountMs).
+    // Без flags — старый разбор строки (npcMilestoneSetting, v8.19).
+    var msFlagsIn = (inp.milestoneFlags && typeof inp.milestoneFlags === "object") ? inp.milestoneFlags : null;
+    var msFlagCfg = function (T) {
+      return (msFlagsIn[T] === true || msFlagsIn[String(T)] === true) ? { mode: "auto" } : { mode: "off" };
+    };
+    var msSettings = msFlagsIn
+      ? { 25: msFlagCfg(25), 50: msFlagCfg(50), 100: msFlagCfg(100) }
+      : { 25: npcMilestoneSetting(msRaw), 50: npcMilestoneSetting(msRaw), 100: npcMilestoneSetting(msRaw) };
     var usedSlotKeys = {};
     abilitySlots.forEach(function (a) { if (!a._empty) usedSlotKeys[normAbilityKey(a.name)] = 1; });
     var msWarns = [];
@@ -397,7 +409,11 @@
     '.npccard.npc2 .npc2-btn.npc2-dl { background:var(--accent-bg); color:var(--accent-text); border:1px solid var(--accent); }',
     '.npccard.npc2 .npc2-btn:hover { filter:brightness(.97); }',
     '.npccard.npc2 [contenteditable="true"]:hover { outline:1px dotted var(--accent); cursor:text; }',
-    '.npccard.npc2 [contenteditable="true"]:focus { outline:1.5px dashed var(--accent); background:rgba(255,255,255,.6); border-radius:4px; }'
+    '.npccard.npc2 [contenteditable="true"]:focus { outline:1.5px dashed var(--accent); background:rgba(255,255,255,.6); border-radius:4px; }',
+    // v10.1: «Лист А4» — компактные строки предметов вместо карточек
+    '.npccard.npc2 .a4-item { font-size:.88rem; color:#1c1c1f; padding:7px 2px; border-bottom:1px dotted rgba(0,0,0,.14); line-height:1.4; }',
+    '.npccard.npc2 .a4-item b { color:#0d47a1; }',
+    '.npccard.npc2 .a4-item .ic-ab-rar { color:#b58900; font-style:italic; }'
   ].join('\n');
 
   function ensureNpcCardStyle() {
@@ -435,8 +451,10 @@
     return map[s] || ("ресурса (" + s + ")");
   }
 
-  function renderCard(d) {
+  function renderCard(d, opts) {
     ensureNpcCardStyle();
+    // v10.1: opts.a4 — «Лист А4»: предметы компактными строками вместо карточек
+    var a4Mode = !!(opts && opts.a4);
     // v9.6: подпись характеристики — как в системе: «Дух» (без листовой аббревиатуры)
     function stLbl(s) { return s; }
     var dmgTag = "";
@@ -471,6 +489,8 @@
     h += '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val"' + CE + '>' + d.totalPz + '</span></div>';
     h += '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val"' + CE + '>' + d.speed + ' м/с</span></div>';
     h += '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val"' + CE + '>+' + d.initMod + '</span></div>';
+    // v10.0: пассивное восприятие — ячейкой в первой строке (а не строкой ниже)
+    h += '<div class="vital"><span class="v-label">👁 Пассивное восприятие</span><span class="v-val"' + CE + '>' + d.passivePerc + '</span></div>';
     h += '</div>';
     h += '<div class="statgrid">';
     ["Живучесть", "Стойкость", "Восприятие", "Ловкость", "Мудрость"].forEach(function (s) { h += statCellHtml(s); });
@@ -483,7 +503,6 @@
     h += poolCellHtml('Пункты ' + resGenitive(d.resourceStat), d.resPool);
     h += '</div>';
     h += '<div class="npc2-line"' + CE + '>🗡 Атака: +' + d.attackMod + ' (' + esc(d.attackDetail) + ') • Урон: ' + esc(d.displayDamage) + dmgTag + '</div>';
-    h += '<div class="npc2-line"' + CE + '>👁 Пассивное восприятие: ' + d.passivePerc + '</div>';
     // навыки — белые пилюли, бонус золотым
     var skDeg = function (b) { return b >= 15 ? "Эксперт" : (b >= 10 ? "Опытный" : "Обученный"); };
     h += '<div class="npc2-skills">';
@@ -534,6 +553,19 @@
       };
       if (typeof globalThis.ITEMS_RENDER_CARD === "function") {
         return '<div class="npc-item">' + globalThis.ITEMS_RENDER_CARD(icard) + '</div>';
+      }
+      // v10.1: «Лист А4» — предметы компактными строками вместо карточек
+      if (a4Mode) {
+        var bits = [];
+        if (o.dmg) bits.push("урон: " + o.dmg);
+        if (o.stats) bits.push(o.stats);
+        if (o.pz) bits.push("ПЗ: " + o.pz);
+        if (o.eff) bits.push(o.eff);
+        var bl = (o.bonuses || []).map(function (b) { return "+" + b.v + " " + b.stat; }).join(", ");
+        if (bl) bits.push("Даёт " + bl);
+        return '<div class="a4-item"><b>' + esc(o.name) + '</b> <i class="ic-ab-rar">[' + esc(o.rarity || "Обычная") + ']</i>' +
+          (o.type ? ' — ' + esc(o.type) + (o.slot && o.slot !== "—" ? " (" + esc(o.slot) + ")" : "") : '') +
+          (bits.length ? ' • ' + bits.join(" • ") : '') + '</div>';
       }
       // фолбэк (ядро предметов не загрузилось) — компактная карточка
       var c = '<div class="npc2-itemcard" style="' + itemCardVars(o.rarity) + '">';
@@ -630,7 +662,8 @@
     });
     // награда
     h += '<div class="npc2-xp"' + CE + '>💎 Награда: ~' + d.xpReward + ' опыта' + (d.hasPearl ? ' • Жемчуг: ' + esc(d.pearlStr) + ' ОР' : ' • Жемчуга нет (до 10 ур.)') + '</div>';
-    h += '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>';
+    h += '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button>' +
+      '<button class="npc2-btn npc2-a4" type="button">📄 Лист А4 (без предметов)</button></div>';
     h += '</div>';
     return h;
   }
@@ -767,24 +800,23 @@
         sel.value = (cur === "Случайно" || cur === "Не используется" || names.indexOf(cur) !== -1) ? cur : "Случайно";
       });
     }
-    // Вехи 25/50/100 — список классовых способностей с порогом ≤ уровня
+    // Вехи 25/50/100 — v10.0: ТРИ чекбокса «есть / нет» вместо списка умений.
+    // Умение-веха выдаётся автоматически из пула класса того же порога.
+    // Чекбокс порога выше уровня не активен (веха выдаётся на уровне порога).
     function fillMilePicker() {
       if (!elMilePicker) return;
-      var pools;
-      try { pools = loadNPCAbilityPools(null, elPath.value || "Магический", parseInt(elLvl.value, 10) || 1); } catch (eMCh) { return; }
+      var lvl = parseInt(elLvl.value, 10) || 1;
       var prev = {};
       elMilePicker.querySelectorAll("input[type=checkbox]:checked").forEach(function (cb) { prev[cb.value] = 1; });
-      var ms = pools.allPool.filter(function (a) { return a.lock; })
-        .sort(function (a, b) { return (a.lock - b.lock) || a.name.localeCompare(b.name, "ru"); });
-      if (ms.length === 0) {
-        elMilePicker.innerHTML = '<div class="npc-picker-empty">На листе «' + esc(pools.label || "—") +
-          '» нет вех с порогом ≤ ' + (parseInt(elLvl.value, 10) || 1) + ' ур. Вехи появляются на уровнях порога (25/50/100) — подними уровень или смени путь.</div>';
-        return;
-      }
+      var defs = [
+        ["25", "Веха 25 уровня", "первое пороговое умение класса"],
+        ["50", "Веха 50 уровня", "второе пороговое умение класса"],
+        ["100", "Веха 100 уровня", "третье пороговое умение класса"]
+      ];
       var h = "";
-      ms.forEach(function (a) {
-        h += '<label class="npc-pick-item"><input type="checkbox" value="' + esc(a.name) + '"' + (prev[a.name] ? " checked" : "") + '> <span>' + esc(a.name) +
-          '</span> <i>' + a.lock + ' ур.' + (a.classes ? " • " + esc(a.classes) : "") + '</i></label>';
+      defs.forEach(function (df) {
+        var off = lvl < parseInt(df[0], 10);
+        h += '<label class="npc-pick-item"><input type="checkbox" value="' + df[0] + '"' + (prev[df[0]] ? " checked" : "") + (off ? " disabled" : "") + '> <span>' + df[1] + '</span> <i>' + (off ? "уровень ниже порога" : df[2]) + '</i></label>';
       });
       elMilePicker.innerHTML = h;
     }
@@ -814,13 +846,15 @@
     function collectSlotPicks() {
       return elAbSlotSels.map(function (sel) { return sel ? String(sel.value || "") : ""; });
     }
+    // v10.0: сбор вех — чекбоксы порогов {25:bool, 50:bool, 100:bool}
     function collectMilestones() {
-      if (!elMilePicker) return "Случайно";
-      var names = [];
-      elMilePicker.querySelectorAll("input[type=checkbox]:checked").forEach(function (cb) {
-        if (cb.value) names.push(cb.value);
+      var flags = { 25: false, 50: false, 100: false };
+      if (!elMilePicker) return flags;
+      elMilePicker.querySelectorAll("input[type=checkbox]").forEach(function (cb) {
+        var t = parseInt(cb.value, 10);
+        if (t === 25 || t === 50 || t === 100) flags[t] = !!cb.checked;
       });
-      return names.length > 0 ? names.join("; ") : "Случайно";
+      return flags;
     }
     function collectSkills() {
       if (!elSkillsPicker) return "";
@@ -858,7 +892,8 @@
         slots: elSlots ? elSlots.value : "3", extras: elExtras ? elExtras.value : "2",
         abSlots: elAbSlots ? elAbSlots.value : "3",
         slotPicks: collectSlotPicks(),
-        milestones: collectMilestones(),
+        milestones: "",
+        milestoneFlags: collectMilestones(),
         skills: collectSkills(),
         artRarity: elArtRar ? elArtRar.value : "Случайно",
         artCount: elArtCount ? elArtCount.value : "1",
@@ -890,6 +925,40 @@
           }).finally(function () {
             btnPng.disabled = false;
             btnPng.textContent = old;
+          });
+        });
+      }
+      // v10.1: «Лист А4» — PNG карточки БЕЗ карточек предметов (лист персонажа:
+      // предметы и инвентарь — компактными строками; ширина 794px = А4 при 96 dpi)
+      var btnA4 = elCard.querySelector(".npc2-btn.npc2-a4");
+      if (btnA4) {
+        btnA4.addEventListener("click", function () {
+          if (typeof window.html2canvas === "undefined") {
+            elStatus.textContent = "Библиотека PNG ещё не загрузилась — проверь интернет и обнови страницу.";
+            return;
+          }
+          var holder = document.createElement("div");
+          holder.className = "card-slot";
+          holder.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;";
+          holder.innerHTML = renderCard(d, { a4: true });
+          document.body.appendChild(holder);
+          var a4El = holder.querySelector(".zcard");
+          if (!a4El) { document.body.removeChild(holder); return; }
+          btnA4.disabled = true;
+          var oldA4 = btnA4.textContent;
+          btnA4.textContent = "Готовим PNG…";
+          window.html2canvas(a4El, { backgroundColor: null, scale: 2,
+            onclone: function (doc) { var b5 = doc.querySelectorAll("button.ic-png, button.npc2-dl-btn"); for (var i5 = 0; i5 < b5.length; i5++) { var w5 = b5[i5].closest(".npc2-btns") || b5[i5]; if (w5 && w5.parentNode) w5.parentNode.removeChild(w5); } } }).then(function (canvas) {
+            var link = document.createElement("a");
+            link.download = (d.npcName || "npc").replace(/["'«»]/g, "") + "-A4.png";
+            link.href = canvas.toDataURL("image/png");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+          }).finally(function () {
+            btnA4.disabled = false;
+            btnA4.textContent = oldA4;
+            if (holder.parentNode) holder.parentNode.removeChild(holder);
           });
         });
       }

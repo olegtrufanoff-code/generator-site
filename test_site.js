@@ -15,7 +15,7 @@ const abilityFiles = ["ability-um-b64.js", "ability-um-b642.js", "ability-um-b64
   "ability-dna-b64.js", "ability-dna-b642.js", "ability-dna-b643.js", "ability-dna-b644.js", "ability-dna-b645.js"];
 const artFiles = ["art-core1.js", "art-core2.js", "art-core3.js", "art-core4.js", "art-core5.js", "art-web.js", "art.js"];
 const npcFiles = ["npc-core1.js", "npc-core2.js", "npc-core3.js", "npc-core4.js", "npc-core5.js", "npc-web.js", "npc.js"];
-const extraFiles = abilityFiles.concat(artFiles).concat(npcFiles).concat(["ability.js"]);
+const extraFiles = abilityFiles.concat(artFiles).concat(npcFiles).concat(["ability.js", "world.js"]);
 const src =
   fs.readFileSync(path.join(dir, "data.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "logic.js"), "utf8") + "\n" +
@@ -26,7 +26,7 @@ const src =
   fs.readFileSync(path.join(dir, "npc-names.js"), "utf8") + "\n" +
   itemsFiles.map(function (f) { return fs.readFileSync(path.join(dir, f), "utf8"); }).join("\n") + "\n" +
   extraFiles.map(function (f) { return fs.readFileSync(path.join(dir, f), "utf8"); }).join("\n") +
-  "\n;globalThis.__TS = { NPC_RULES: NPC_RULES, npcStatMod: npcStatMod };";
+  "\n;globalThis.__TS = { NPC_RULES: NPC_RULES, npcStatMod: npcStatMod, NPC_SKILL_LIST: NPC_SKILL_LIST };";
 
 // app.js в браузере обращается к document — в Node его нет, UI-блок пропустится.
 (0, eval)(src.replace(/"use strict";/, ""));
@@ -36,7 +36,15 @@ const zlib = require("zlib");
 function unfoldSeed(v) {
   const b64 = String(v || "");
   if (!b64) return "";
-  return zlib.gunzipSync(Buffer.from(b64, "base64")).toString("utf8");
+  // v9.6: та же чистка, что в ability-loader.js — срезаем склеенные суффиксы
+  // «Путь:/Классы:/Виды:/Модели:/Спецификация: …» из колонки A (имени)
+  return zlib.gunzipSync(Buffer.from(b64, "base64")).toString("utf8")
+    .split("\n").map(function (line) {
+      if (!line.trim() || line.indexOf("|") === -1) return line;
+      const cols = line.split("|");
+      if (cols[0]) cols[0] = cols[0].replace(/(?:Путь|Классы?|Виды?|Модели?|Спецификация)\s*:[^|]*$/, "").trim();
+      return cols.join("|");
+    }).join("\n");
 }
 globalThis.UM_ABILITY_SEED = unfoldSeed(globalThis.UM_B64);
 globalThis.TECH_ABILITY_SEED = unfoldSeed(globalThis.TECH_B64);
@@ -111,13 +119,17 @@ for (let iter = 0; iter < 400; iter++) {
     check(d.uniqueRaw !== "—", "combo for 2+ leads: " + d.typeCode);
   }
 
-  // 7) Навыки: Драка только при заглавной P/D и всегда +5
+  // 7) Навыки: Драка только при заглавной P/D; v10.0 — ступень по уровню
+  //    (под атаки, как у NPC): +5 → +10 с 5 ур. → +15 с 12 ур.; бюджетом
+  //    срезается последней, поэтому фактический бонус не выше капа уровня
   const brawlAllowed = d.skills.some(s => s.name === "Драка");
   const mustBrawl = (d.typeCode.includes("P") || d.typeCode.includes("D")) && useManual || (!useManual && (d.typeCode.includes("P") || d.typeCode.includes("D")));
   if (d.typeCode.includes("P") || d.typeCode.includes("D")) {
     check(brawlAllowed, "brawl present for P/D: " + d.typeCode);
     const brawl = d.skills.find(s => s.name === "Драка");
-    check(brawl && brawl.bonus === 5, "brawl +5");
+    const brawlCap = d.levelVal >= 12 ? 15 : d.levelVal >= 5 ? 10 : 5;
+    check(brawl && brawl.bonus >= 5 && brawl.bonus <= brawlCap && brawl.bonus % 5 === 0,
+      "brawl ladder (кап " + brawlCap + " ур." + d.levelVal + "): " + (brawl ? brawl.bonus : "нет") + " " + d.typeCode);
   } else {
     check(!brawlAllowed, "no brawl without P/D: " + d.typeCode);
   }
@@ -169,9 +181,39 @@ for (const p of PAIRS) {
   check(html.indexOf("Зомби Тип") !== -1, "card name");
   check(html.indexOf("unique-box") !== -1, "card unique box");
   check(html.indexOf("mut-box") !== -1, "card mut box");
-  check(html.indexOf("Навыки:") !== -1, "card skills");
+  check(html.indexOf("npc2-skills") !== -1 && html.indexOf("npc2-skills") > html.indexOf("Иммунитеты") &&
+        html.indexOf("npc2-skills") < html.indexOf("mut-box"), "v10.1: карточка зомби — навыки пилюлями под атакой");
   check(html.indexOf("Жемчуг Развития") !== -1, "card pearl");
   check(html.indexOf("chip") !== -1, "card chips");
+  // v9.6: таблица результатов убрана, модификатор крупно, очки мелко
+  check(html.indexOf("raw-table") === -1 && html.indexOf("Таблица результатов") === -1, "v9.6: карточка зомби без таблицы результатов");
+  check(/stat-val"[^>]*>\+|stat-val"[^>]*>−/.test(html), "v9.6: карточка зомби — модификатор крупно в стат-сетке");
+  check(html.indexOf('class="stat-mod">мод. ') === -1, "v9.6: карточка зомби — в стат-ячейках без подписи «мод.»");
+  // v9.7: Мудрость/Харизма низкие и не качаются уровнем; трекеры Н/Е; без строки «Е — очки…»
+  check(d.stats.W >= 3 && d.stats.W <= 5 && d.stats.C >= 3 && d.stats.C <= 5, "v9.7: зомби — Мудрость/Харизма низкие (3–5)");
+  const dW1 = roll({ level: 1, rarity: "Обычный", code: "S" });
+  const dW100 = roll({ level: 100, rarity: "Легендарный", code: "S" });
+  check(dW1.stats.W >= 3 && dW1.stats.W <= 5 && dW100.stats.W >= 3 && dW100.stats.W <= 5 &&
+        dW1.stats.C >= 3 && dW1.stats.C <= 5 && dW100.stats.C >= 3 && dW100.stats.C <= 5,
+    "v9.7: зомби — W/C не растут от уровня");
+  check(html.indexOf("pool-grid") !== -1, "v9.9: зомби — пулы в ячейках (вместо шкал)");
+  check(html.indexOf("Пункты выносливости") !== -1 && html.indexOf("Пункты некроэнергии") !== -1,
+    "v9.9: зомби — ячейки «Пункты выносливости / некроэнергии»");
+  check(html.indexOf('class="vitals"') < html.indexOf('class="statgrid"'),
+    "v9.9: зомби — vitals первой строкой, статы после");
+  check(html.indexOf("некротический урон") !== -1, "v9.9: зомби — иммунитет к некротическому урону");
+  // v9.8: пул Е = ПОЛНЫЙ стат Выносливости — как у NPC (раньше был модификатор)
+  check(d.stamPool === d.stats.E, "v9.8: пул Е = полный стат Выносливости (как у NPC)");
+  check(d.necroPool === d.stats.N, "v9.7: пул Н = значение Некроэнергии");
+  check(html.indexOf("Е — очки Выносливости") === -1, "v9.7: строка «Е — очки Выносливости…» удалена");
+  // v9.8: карточка зомби — ДИЗАЙН ЛИСТА NPC (npc2)
+  check(html.indexOf("npccard npc2") !== -1, "v9.8: карточка зомби — класс листа NPC (npccard npc2)");
+  check(html.indexOf("npc2-badge") !== -1, "v9.8: зомби — бейдж над именем, как у NPC");
+  check(html.indexOf("npc2-name") !== -1 && html.indexOf("npc2-sub") !== -1, "v9.8: зомби — имя и подстрока npc2");
+  check(html.indexOf("npc2-skills") !== -1 && html.indexOf("npc2-pill") !== -1, "v9.8: зомби — навыки пилюлями, как у NPC");
+  check(html.indexOf("npc2-ab") !== -1, "v9.8: зомби — способности в блоках npc2-ab");
+  check(html.indexOf("npc2-xp") !== -1, "v9.8: зомби — награда в плашке npc2-xp");
+  check(html.indexOf("npc2-btn") !== -1, "v9.8: зомби — PNG-кнопка листа NPC");
 }
 
 // ── Инварианты генератора животных (beastRollOne, монолит v8.62) ──
@@ -285,7 +327,49 @@ for (let iter = 0; iter < 280; iter++) {
   check(html.indexOf("zcard") !== -1, "beast card html");
   check(html.indexOf("Стихийный зверь") !== -1, "beast card badge");
   check(html.indexOf("Способности стихии") !== -1, "beast card abilities");
-  check(html.indexOf("Бестиарии Животных") !== -1, "beast card table");
+  // v9.6: таблица результатов убрана; модификатор крупно, сырые очки мелко
+  check(html.indexOf("raw-table") === -1 && html.indexOf("Таблица результатов") === -1, "v9.6: карточка зверя без таблицы результатов");
+  check(/stat-val"[^>]*>\+|stat-val"[^>]*>−/.test(html), "v9.6: карточка зверя — модификатор крупно в стат-сетке");
+  check(html.indexOf('class="stat-mod">мод. ') === -1, "v9.6: карточка зверя — в стат-ячейках без подписи «мод.»");
+  // v9.7: владения навыками по виду + шкала Стихии
+  const dWolf = rollBeast({ level: 10, rarity: "Обычный", element: "Случайная", beast: "Волк" });
+  const htmlWolf = globalThis.BEAST_RENDER_CARD(dWolf);
+  check(dWolf.skills && dWolf.skills.length >= 3, "v9.7: зверь — навыки сгенерированы");
+  const skNames = dWolf.skills.map(function (s) { return typeof s === "string" ? s : s.name; });
+  check(skNames.join(",").indexOf("Транспорт") === -1, "v9.8: волку не достаётся «Транспорт»");
+  // v9.8: навыки зверя — ТОЛЬКО из реестра 24 навыков NPC (гл. 4.2)
+  check(skNames.every(function (s) { return globalThis.__TS.NPC_SKILL_LIST.indexOf(s) !== -1; }),
+    "v9.8: навыки зверя из реестра NPC: " + skNames.join(", "));
+  // v9.9: ступени навыков зверя как у NPC (Обученный/Опытный/Эксперт, Эксперт редок)
+  check(dWolf.skills.every(function (s) { return typeof s === "object" && [5, 10, 15].indexOf(s.bonus) !== -1; }),
+    "v9.9: навыки зверя с бонусом 5/10/15: " + dWolf.skills.map(function (s) { return s.name + "+" + s.bonus; }).join(", "));
+  check((htmlWolf.match(/>Эксперт</g) || []).length <= 1, "v9.9: Эксперт у зверя максимум один");
+  check(htmlWolf.indexOf("npc2-skills") > htmlWolf.indexOf("Атака:") && htmlWolf.indexOf("npc2-skills") < htmlWolf.indexOf("⚔ Атаки") &&
+        htmlWolf.indexOf("npc2-pill") !== -1,
+    "v10.1: карточка зверя — навыки пилюлями сразу под строкой атаки (как у NPC)");
+  check(htmlWolf.indexOf("pool-grid") !== -1 && htmlWolf.indexOf("Пункты выносливости") !== -1 &&
+        htmlWolf.indexOf("Пункты стихии") !== -1,
+    "v9.9: карточка зверя — пулы в ячейках («Пункты выносливости/стихии»)");
+  check(htmlWolf.indexOf('class="vitals"') < htmlWolf.indexOf('class="statgrid"'),
+    "v9.9: карточка зверя — vitals первой строкой, статы после");
+  check(htmlWolf.indexOf("npccard npc2") !== -1 && htmlWolf.indexOf("npc2-badge") !== -1 &&
+        htmlWolf.indexOf("npc2-xp") !== -1 && htmlWolf.indexOf("npc2-btn") !== -1,
+    "v9.8: карточка зверя — дизайн листа NPC (npc2)");
+  // v9.8: Мудрость/Харизма животных — нейтральные (10–12), уровнем не растут
+  check(dWolf.stats.W >= 10 && dWolf.stats.W <= 12 && dWolf.stats.C >= 10 && dWolf.stats.C <= 12,
+    "v9.8: зверь — W/C в диапазоне 10–12");
+  const dWb1 = rollBeast({ level: 1, rarity: "Обычный", element: "Случайная", beast: "Волк" });
+  const dWb100 = rollBeast({ level: 100, rarity: "Легендарный", element: "Случайная", beast: "Волк" });
+  check(dWb1.stats.W >= 10 && dWb1.stats.W <= 12 && dWb100.stats.W >= 10 && dWb100.stats.W <= 12 &&
+        dWb1.stats.C >= 10 && dWb1.stats.C <= 12 && dWb100.stats.C >= 10 && dWb100.stats.C <= 12,
+    "v9.8: зверь — W/C не растут от уровня");
+  const humName = String(globalThis.BEAST_SPECIES_SEED).split("\n").map(l => l.split("|")[0].trim())
+    .find(n => /человек|гуманоид|пират|бандит|мародер|культист/i.test(n));
+  if (humName) {
+    const dHum = rollBeast({ level: 10, rarity: "Обычный", element: "Случайная", beast: humName });
+    const humSkills = dHum.skills.map(function (s) { return typeof s === "string" ? s : s.name; });
+    check(humSkills.join(",").indexOf("Транспорт") !== -1, "v9.8: человекообразным положено владение транспортом");
+  }
 }
 
 // ── Инварианты имён NPC (generateNPCName, монолит v8.62) ──
@@ -485,6 +569,14 @@ let artCount = 0, npcCount = 0, abCount = 0;
     if (art.isWeapon) check(/^\d+к(6|10)([+-]\d+){0,2}$/i.test(art.damage.split(" • ")[0]), "урон оружия: " + art.damage);
     const html = _artifactCardInnerHtml(art);
     check(html.indexOf("rarity-badge") !== -1 && html.indexOf(art.name) !== -1, "карточка артефакта " + i);
+    // v9.7: доменное вето — украшения/оптика/сапоги/сумки не несут боевые способности;
+    // в карточке артефакта нет строки синергии (эффективная способность = abilitySwap || ability)
+    const abEff7 = art.abilitySwap || art.ability;
+    const conf7 = _domainConflict({ slot: art.slot, name: art.baseName, region: art.region },
+      String(abEff7 && abEff7.name || "") + " " + String(abEff7 && abEff7.explanation || "") + " " +
+      String(abEff7 && abEff7.effect || "") + " " + String(abEff7 && abEff7.activation || ""));
+    check(!conf7, "v9.7: вето пары — «" + art.baseName + "» + «" + (abEff7 && abEff7.name) + "»");
+    check(html.indexOf("Синергия") === -1, "v9.7: карточка артефакта без строки синергии");
   }
   console.log("Артефактов: " + artCount + " (баз " + bases.length + ")");
 }
@@ -572,7 +664,38 @@ let artCount = 0, npcCount = 0, abCount = 0;
     check(d.milestones.length === 0, "NPC: v8.19 «Случайно» выдаёт вехи");
     const html = NPC_RENDER_CARD(d);
     check(html.indexOf(d.npcName) !== -1 && html.indexOf("zcard") !== -1, "NPC: карточка");
+    // v9.7: единый стиль с зомби/животными — мод крупно, единые vitals, трекеры
+    check(/stat-val"[^>]*>\+|stat-val"[^>]*>−/.test(html), "v9.7: NPC — модификатор крупно в стат-сетке");
+    check(html.indexOf("v-label") !== -1 && html.indexOf("npc2-vitals") === -1, "v9.7: NPC — единые плашки .vital");
+    check((html.match(/pool-grid/g) || []).length === 1, "v9.9: NPC — строка пулов вместо шкал");
+    check(html.indexOf("Пункты выносливости") !== -1, "v9.9: NPC — ячейка «Пункты выносливости»");
+    check((html.match(/class="statgrid"/g) || []).length === 2, "v9.9: NPC — две строки статов по 5");
+    check(html.indexOf('class="vitals"') < html.indexOf('class="statgrid"'),
+      "v9.9: NPC — vitals первой строкой, статы после");
+    check(html.indexOf("✍ вручную") === -1, "v9.9: NPC — пометка «вручную» убрана со строк умений");
+    check(html.indexOf("синергия:") === -1, "v9.9: NPC — карточки-синергии убраны");
+    // v9.8: предметы и инвентарь NPC — карточки ТОЧНО генератора предметов
+    check(html.indexOf("npc-item") !== -1 && html.indexOf("ic-rar") !== -1, "v9.8: NPC — предметы карточками генератора предметов");
+    check(html.indexOf("npc2-itemcard") === -1, "v9.8: у NPC нет карточек старого стиля");
+    const npcCardCount = (html.match(/npc-item/g) || []).length;
+    check(npcCardCount >= d.allItems.length + d.npcArtifacts.length && npcCardCount >= 3,
+      "v9.8: NPC — карточек предметов не меньше оружия+брони+артефактов+инвентаря (" + npcCardCount + ")");
+    // v9.9: «+undefined» в бонусах предметов исключён; Эксперт — только с 25 ур.
+    check(html.indexOf("+undefined") === -1, "v9.9: NPC — в бонусах предметов нет «+undefined»");
+    if (lvl < 25) check(d.skills.every(function (s) { return s.bonus < 15; }),
+      "v9.9: NPC ур. " + lvl + " — без Экспертов (чемпионский уровень только с 25)");
   }
+  // v9.9:Эксперт очень редок и на 25+ — не более одного, шанс мал
+  let expertHits = 0;
+  for (let i = 0; i < 60; i++) {
+    const dx = NPC_GENERATE_WEB({
+      level: "50", path: "Магический", cls: "Случайный", specRarity: "Случайно",
+      equipRarity: "Случайно", slots: "3", extras: "2", abSlots: "3",
+      milestones: "Случайно", skills: "", artRarity: "Случайно", artCount: "2", preferredStat: "Случайная"
+    });
+    expertHits += dx.skills.filter(function (s) { return s.bonus >= 15; }).length;
+  }
+  check(expertHits <= 12, "v9.9: Эксперт редок на 50 ур. (" + expertHits / 60 + " в среднем на NPC)");
   // ручной класс + редкость + артефакты точного тира
   const d1 = NPC_GENERATE_WEB({ level: "50", path: "Магический", cls: "Акселератор", specRarity: "Легендарная",
     equipRarity: "Случайно", slots: "3", extras: "2", abSlots: "3", milestones: "Случайно",
@@ -611,16 +734,29 @@ let artCount = 0, npcCount = 0, abCount = 0;
         check(rec.meta && rec.meta.badge && rec.meta.subLabel, "умение: метки источника");
       }
     }
-    // строгий класс (колонка C, как B5 листа-генератора)
+    // строгий класс (v9.6: по ОТДЕЛЬНЫМ токенам — «Птицы» ловит «Орёл, Сапсан, Птицы»)
+    const clsTok = globalThis.ABILITY_CLS_TOKENS;
+    check(typeof clsTok === "function", "умение: экспорт ABILITY_CLS_TOKENS");
     const clsSet = {};
-    pool.forEach(r => { const c = String(r.cls || "").trim(); if (c) clsSet[c] = 1; });
+    pool.forEach(r => clsTok(String(r.cls || "")).forEach(t => { clsSet[t] = 1; }));
     const cls0 = Object.keys(clsSet)[0];
     check(!!cls0, "умение: классы в пуле «" + src + "» найдены");
     for (let it = 0; it < 10; it++) {
       const rec = rollOne(pool, "Случайная", cls0, "все");
-      if (rec) check(rec.cls === cls0, "умение: строгий класс " + cls0 + " -> " + rec.cls);
+      if (rec) check(clsTok(String(rec.cls || "")).map(t => t.toLowerCase()).indexOf(cls0.toLowerCase()) !== -1,
+        "умение: класс-токен «" + cls0 + "» -> " + rec.cls);
     }
     check(rollOne(pool, "Уникальная", "Несуществующий-класс-XYZ", "все") === null, "умение: пустой фильтр -> null");
+  }
+  // v9.6: имена листа «ДНК» без склейки «Путь: …» (loader чистит колонку A)
+  {
+    const glued = allPool.filter(r => /(Путь|Классы|Виды|Модели|Спецификация)\s*:/i.test(r.name));
+    check(glued.length === 0, "v9.6: имена способностей без «Путь:/Виды:/…» (осталось " + glued.length + ": " + glued.slice(0, 2).map(r => r.name).join("; ") + ")");
+    check(!!allPool.find(r => r.name === "Быстрый метаболизм"), "v9.6: «Быстрый метаболизм» без суффикса");
+    const t1 = globalThis.ABILITY_CLS_TOKENS("Авиатор, Бомбардир, Артиллерист, Сапёр");
+    check(t1.length === 4 && t1[0] === "Авиатор", "v9.6: классы разбиваются на отдельные имена");
+    const t2 = globalThis.ABILITY_CLS_TOKENS(": Гигантская сколопендра, Многоножки, Членистоногие");
+    check(t2.length === 3 && t2[0] === "Гигантская сколопендра", "v9.6: мусорные двоеточия в классах срезаются");
   }
   // карточка + сдвиг колонок (монолит 2498–2504) + parseSkillText (Вариант А)
   const rec0 = rollOne(allPool, "Случайная", "Случайный", "все");
@@ -639,6 +775,146 @@ let artCount = 0, npcCount = 0, abCount = 0;
   const parsedDna = parseText("Сыворотка днк: «Хамелеон»\nРедкость: Необычная\nПояснение: Кожа меняет цвет.\nЭффект: Маскировка.\nВиды: Хамелеон");
   check(parsedDna.itemType === "Сыворотка ДНК" && parsedDna.classLabel === "Виды" && parsedDna.title === "Хамелеон", "parseSkillText: ДНК-тип");
   console.log("Умений: " + abCount + " (пул 2528; комбинаций фильтров без результата: " + abNoFind + ")");
+}
+
+// ═══════════════════ v9.7: МИР — Локации · События · Ингредиенты · Лут (world.js) ═══════════════════
+{
+  const wroll = globalThis.WORLD_ROLL_WEB, wcard = globalThis.WORLD_RENDER_CARD;
+  check(typeof wroll === "function" && typeof wcard === "function", "world.js: экспорты");
+  check(JSON.stringify(globalThis.WORLD_KINDS) === '["Локация","Событие","Ингредиент","Лут"]', "world.js: список типов");
+  const RARS_W = ["Обычная", "Необычная", "Редкая", "Эпическая", "Легендарная"];
+  let wCount = 0;
+  for (const kind of globalThis.WORLD_KINDS) {
+    for (let it = 0; it < 30; it++) {
+      const lvl = [1, 7, 15, 25, 50, 100][it % 6];
+      const r = wroll({ kind: kind, level: lvl, rarity: it % 2 ? "Случайная" : "Редкая" });
+      wCount++;
+      check(r.kind === kind && RARS_W.indexOf(r.rarity) !== -1, "мир: тип/редкость «" + kind + "»");
+      check(r.level >= 1 && r.level <= 100, "мир: уровень в границах");
+      const html = wcard(r);
+      check(html.indexOf("zcard") !== -1, "мир: карточка «" + kind + "» рендерится");
+      check(html.indexOf("undefined") === -1 && html.indexOf("NaN") === -1, "мир: карточка «" + kind + "» без мусора");
+    }
+  }
+  const loc = wroll({ kind: "Локация", level: 15, rarity: "Редкая" });
+  check(loc.inhabitants.length >= 1 && loc.inhabitants.length <= 3, "мир: обитатели локации 1–3");
+  check(loc.loot.length >= 1 && loc.loot.length <= 2, "мир: находки локации 1–2");
+  check(/\d+ ОР/.test(loc.danger), "мир: опасность локации с ОР");
+  const ev = wroll({ kind: "Событие", level: 30, rarity: "Случайная" });
+  check(typeof ev.mechanic === "string" && ev.mechanic.length > 5 && ev.mechanic.indexOf("{tn}") === -1, "мир: механика события подставлена");
+  const ing = wroll({ kind: "Ингредиент", level: 20, rarity: "Необычная" });
+  check(/\d+ ОР/.test(ing.price) && ing.effect.indexOf("Катализатор") !== -1, "мир: ингредиент — цена в ОР, эффект по редкости");
+  const loot = wroll({ kind: "Лут", level: 30, rarity: "Случайная" });
+  check(loot.rows.length >= 3, "мир: лут — минимум 3 строки");
+  check(loot.rows.some(x => x[0] === "Валюта"), "мир: лут содержит валюту в ОР");
+  console.log("Мир: " + wCount + " генераций (Локации/События/Ингредиенты/Лут)");
+}
+
+// ═══════════════════ v10.1: вехи-эволюции зомби, одна веха NPC на порог, только к6/к10 ═══════════════════
+{
+  // хелпер: текст карточки без style-атрибутов и hex-цветов (иначе «#0d47a1»
+  // ловится как «d4») + скан запрещённых костей
+  const cleanDice = function (h) {
+    return String(h).replace(/style="[^"]*"/g, "").replace(/#[0-9a-fA-F]{3,8}/g, "");
+  };
+  const noBadDice = function (h) {
+    const c = cleanDice(h);
+    return c.indexOf("к4") === -1 && c.indexOf("к8") === -1 && c.indexOf("к12") === -1 &&
+           /\bd[4812]\b/.test(c) === false;
+  };
+
+  // 1) Зомби ур. 100: вехи — именные умения-эволюции (по одной на порог, без повторов)
+  let msBlocks = 0;
+  for (let i = 0; i < 12; i++) {
+    const d = roll({ level: 100, rarity: "Случайная", code: "" });
+    const ms = d.zombieMilestones;
+    msBlocks++;
+    check(ms.length === 3, "v10.1: зомби 100 ур. — три вехи (25/50/100), получено " + ms.length);
+    check(ms.map(m => m.threshold).join(",") === "25,50,100", "v10.1: пороги вех по порядку");
+    check(new Set(ms.map(m => m.name)).size === ms.length, "v10.1: имена вех без повторов");
+    check(ms.every(m => m.name && m.name.length > 3 && m.effect && m.effect.length > 20 && m.name.indexOf("Вторая метка") === -1),
+      "v10.1: веха — именное умение-эволюция с описанием");
+    const html = globalThis.ZOMBIE_RENDER_CARD(d);
+    check((html.match(/npc2-ab thr-ab/g) || []).length === 3, "v10.1: в карточке зомби 3 пороговых блока вех");
+    check(noBadDice(html), "v10.1: карточка зомби без запрещённых костей (только к6/к10)");
+  }
+  // ур. 30 — только веха 25; ур. 10 — вех нет
+  const d30 = roll({ level: 30, rarity: "Случайная", code: "" });
+  check(d30.zombieMilestones.length === 1 && d30.zombieMilestones[0].threshold === 25, "v10.1: зомби 30 ур. — только веха 25");
+  const d10 = roll({ level: 10, rarity: "Случайная", code: "" });
+  check(d10.zombieMilestones.length === 0, "v10.1: зомби 10 ур. — вех нет");
+
+  // 2) Звери: навыки под атакой + «→ в атаке» у Драки + без к8 (лечение 2к6+2)
+  let brawlMark = 0;
+  for (let i = 0; i < 30; i++) {
+    const db = rollBeast({ level: [30, 50, 100][i % 3], rarity: "Случайный", element: "Случайная", beast: "Случайный" });
+    const hb = globalThis.BEAST_RENDER_CARD(db);
+    const skillsAt = hb.indexOf("npc2-skills");
+    check(skillsAt > hb.indexOf("Атака:") && skillsAt < hb.indexOf("⚔ Атаки"), "v10.1: навыки зверя под атакой");
+    if (hb.indexOf("→ в атаке") !== -1) brawlMark++;
+    check(noBadDice(hb), "v10.1: карточка зверя без запрещённых костей");
+  }
+  check(brawlMark >= 28, "v10.1: Драка зверя помечена «→ в атаке» (" + brawlMark + "/30)");
+
+  // 3) NPC: авто-вехи — РОВНО одна веха на отмеченный порог (умение класса);
+  //    в листах есть только пороги 25/50, lock=100 нет — порог 100 берёт
+  //    очередное умение-веху класса; класс без вех — порог пуст
+  let npcWithMs = 0, npcTried = 0;
+  for (const p of ["Магический", "Технологический", "Генетический"]) {
+    for (let k = 0; k < 8; k++) {
+      const dn = NPC_GENERATE_WEB({
+        level: "100", path: p, cls: "Случайный", specRarity: "Случайно",
+        equipRarity: "Случайно", slots: "3", extras: "2", abSlots: "3",
+        slotPicks: ["", "", "", "", ""], milestones: "", milestoneFlags: { 25: true, 50: true, 100: true },
+        skills: "", artRarity: "Случайно", artCount: "1", preferredStat: "Случайная"
+      });
+      npcTried++;
+      check((dn.milestones || []).length <= 3,
+        "v10.1: NPC 100 ур. (" + p + ") — вех " + (dn.milestones || []).length + " ≤ 3 (по одной на порог, без огромных списков)");
+      check(new Set((dn.milestones || []).map(m => normAbilityKey(m.name))).size === (dn.milestones || []).length,
+        "v10.1: NPC (" + p + ") — умения-вехи без повторов");
+      check(dn.milestones.every(m => m.name && m.rarity), "v10.1: NPC вехи — настоящие умения класса");
+      if ((dn.milestones || []).length >= 1) npcWithMs++;
+      if (k === 0) {
+        const hn = NPC_RENDER_CARD(dn);
+        check(hn.indexOf("Лист А4") !== -1 && hn.indexOf("npc2-a4") !== -1, "v10.1: у NPC кнопка «📄 Лист А4 (без предметов)»");
+        check(hn.indexOf('class="vital"') !== -1 && hn.split('class="vital"').length - 1 === 5,
+          "v10.1: NPC — 5 ячеек в строке vitals (пассивка в строке)");
+      }
+    }
+  }
+  // покрытие по данным листа: у большинства классов есть умения-вехи
+  // (54/382 классов без порогов вовсе, у части — только 1-2 умения)
+  check(npcWithMs >= npcTried - 6, "v10.1: у классов есть умения-вехи (" + npcWithMs + "/" + npcTried + " NPC получили вехи)");
+  // чекбоксы вех в UI: неотмеченный порог не выдаёт веху (mode off)
+  {
+    const dn = NPC_GENERATE_WEB({
+      level: "60", path: "Магический", cls: "Случайный", specRarity: "Случайно",
+      equipRarity: "Случайно", slots: "3", extras: "2", abSlots: "3",
+      slotPicks: ["", "", "", "", ""], milestones: "", milestoneFlags: { 25: true, 50: false, 100: false },
+      skills: "", artRarity: "Случайно", artCount: "1", preferredStat: "Случайная"
+    });
+    check(dn.milestones.length <= 1, "v10.1: один отмеченный порог — не больше одной вехи (0, если у класса нет умений-вех)");
+  }
+
+  // 4) Мир: связные имена, живое описание, обитатели с ролями, склонение видов
+  {
+    const wroll = globalThis.WORLD_ROLL_WEB;
+    const feats = globalThis.WORLD_LOC_FEATURES || [];
+    for (let i = 0; i < 20; i++) {
+      const loc = wroll({ kind: "Локация", level: 15, rarity: "Случайная" });
+      check(/^[А-ЯЁ]/.test(loc.name), "v10.1: имя локации с заглавной: " + loc.name);
+      check(loc.desc.length >= 80 && /^[А-ЯЁ]/.test(loc.desc), "v10.1: описание локации живое (3+ предложения)");
+      check(loc.inhabitants.every(x => /ур\. \d+, /.test(x)), "v10.1: обитатели с уровнем и ролью");
+      // v10.1: в описании НЕТ чужих особенностей (фикс «сейф + грибы» из двух пулов)
+      check(feats.every(f => f.label === loc.feature || loc.desc.indexOf(f.label) === -1),
+        "v10.1: в описании нет особенностей из другого пула");
+    }
+    const ing2 = wroll({ kind: "Ингредиент", level: 12, rarity: "Случайная" });
+    check(ing2.name.length >= 5 && ing2.name.charAt(0) === ing2.name.charAt(0).toUpperCase(),
+      "v10.1: ингредиент — «Часть + вид в родительном» с заглавной");
+  }
+  console.log("v10.1: вехи-эволюции зомби (" + msBlocks + " × 3), навыки под атакой, одна веха NPC на порог, только к6/к10 — проверено");
 }
 
 console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount + ", умений " + abCount);

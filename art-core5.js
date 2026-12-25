@@ -84,6 +84,72 @@ function _abilityFromRow(row, meta) {
   };
 }
 
+// ── v9.7: ДОМЕННОЕ ВЕТО — «серьга даёт удар крылом» больше не собирается ──
+// Способность размечается доменами по тексту (имя+пояснение+эффект+активация),
+// база — списком ЗАПРЕЩЁННЫХ доменов (украшения не бьют крылом, сапоги не
+// лечат, сумки не стреляют, оптика не отравляет). Конфликт = пересечение.
+// Оружие, перчатки, броня, щит — без запретов. Форсированная синергией база
+// (выбор хозяина листа «Синергия») вето не проходит — выбор хозяина нерушим.
+var ART_ABILITY_DOMAIN_RES = [
+  ["strike",  "удар|укус|клинк|рассеч|руб|пронз|порез|колющ|режущ|дробящ|ближн|швыр|метает|метательн|таран|сокруш|крушит|пробив|рассек|втык|распор|сечет|сечёт|нападает"],
+  ["shot",    "выстрел|стреля|стрельб|плевок|плюет|плюёт|снаряд|залп|очеред|артиллер|ракет|бомб|пул[еи]"],
+  ["flight",  "крыл|полет|полёт|летает|летит|парит|левита|взмах|оперени|птичь|парящ"],
+  ["move",    "прыжок|рывок|скорост|перемещ|телепорт|плаван|плавает|ныря|бегает|марш|перенос"],
+  ["heal",    "леч|исцеля|восстанавл|регенера|заживл|оздоров|антидот|противояд|оживля"],
+  ["defense", "щит|защит|бронь|броня|барьер|сопротивл|стойкость|отражает|поглощ|уклонен|невидим|маскировк|скрытн|укрыт"],
+  ["sense",   "зрение|видит|виден|слух|слышит|обоня|восприят|обнаруж|сканир|сонар|эхолок|радар|детектор|чутье|чутьё|осмотр|развед|выслеж"],
+  ["mind",    "разум|психик|телепат|гипноз|страх|иллюз|чар|убежда|внушен|знани|память|мышлен|мысл|эмоци|мораль|воодушев|приказ|галлюц|кошмар|безум"],
+  ["comm",    "связ|переда|переговор|сигнал|радиру|радио|трансля|перевод|язык|сообщен|маяк|координат|навига|картограф|отметк"],
+  ["poison",  "яд|токсин|отрав|зараж|инфект|паразит|гнил|разложен|черв"]
+];
+var ART_BASE_DOMAIN_BANS_RES = [
+  ["серьг|наушник|слух", "strike|shot|flight|heal"],
+  ["очк|визор|монокл|линз|зрение", "strike|shot|flight|poison"],
+  ["кольц|амулет|ожерель|подвеск|медальон|браслет|кулон|талисман|оберег|палец", "strike|shot|flight|poison"],
+  ["корона|диадем|венец|тиара|шапк|шляп|капюшон|разум", "strike|shot"],
+  ["плащ|накидк|манти|мантия|шуб|куртк", "shot|poison"],
+  ["сапог|ботинк|обув|ноги", "shot|heal|comm|mind"],
+  ["сумк|подсумок|ремн|кобур|чехол|кошел|рюкзак|пояс", "strike|shot|flight|heal"]
+];
+
+function _abilityDomainsOf(text) {
+  var t = String(text || "").toLowerCase();
+  if (!t) return [];
+  var out = [];
+  for (var i = 0; i < ART_ABILITY_DOMAIN_RES.length; i++) {
+    if (new RegExp(ART_ABILITY_DOMAIN_RES[i][1]).test(t)) out.push(ART_ABILITY_DOMAIN_RES[i][0]);
+  }
+  return out;
+}
+
+function _baseDomainBans(base) {
+  var key = String((base && base.slot) || "") + " " + String((base && base.name) || "") + " " + String((base && base.region) || "");
+  key = key.toLowerCase();
+  var bans = [];
+  for (var i = 0; i < ART_BASE_DOMAIN_BANS_RES.length; i++) {
+    if (new RegExp(ART_BASE_DOMAIN_BANS_RES[i][0]).test(key)) {
+      bans = bans.concat(ART_BASE_DOMAIN_BANS_RES[i][1].split("|"));
+    }
+  }
+  return bans;
+}
+
+// Конфликт базы со способностью: общий текст → домены; пересечение с запретами базы
+function _domainConflict(base, text) {
+  var bans = _baseDomainBans(base);
+  if (!bans.length) return false;
+  var doms = _abilityDomainsOf(text);
+  for (var i = 0; i < doms.length; i++) {
+    if (bans.indexOf(doms[i]) !== -1) return true;
+  }
+  return false;
+}
+
+function _abilityConflictText(ab) {
+  return String(ab && ab.name || "") + " " + String(ab && ab.explanation || "") + " " +
+         String(ab && ab.effect || "") + " " + String(ab && ab.activation || "");
+}
+
 // ── v8.9: лучшая ТЕМАТИЧЕСКАЯ способность под стемы (только проходы 1–2:
 //    тема в приоритетной редкости → тема в любой). Возвращает { row, score }
 //    или null, если тематических способностей нет вообще. ──
@@ -174,16 +240,24 @@ function _bestThematicPairFromRows(rows, order, cands, meta) {
     var tmp = pool[i]; pool[i] = pool[r]; pool[r] = tmp;
   }
 
+  // v9.7: текст строки кэшируется один раз — доменное вето против абсурдных пар
+  var rowTxt = [];
+  for (var t0 = 0; t0 < rows.length; t0++) {
+    rowTxt.push(String(rows[t0][0] || "") + " " + String(rows[t0][3] || "") + " " + String(rows[t0][4] || ""));
+  }
+
   var allPairs = [];
   for (var b = 0; b < pool.length; b++) {
     var themes = pool[b].theme || [];
     if (!themes.length) continue;
+    var bansB = _baseDomainBans(pool[b]);           // v9.7: запреты доменов базы
     var bBest = null, bScore = 0, bRank = 99;
     for (var s = 0; s < rows.length; s++) {
       var sc = _abilityThemeScore(rows[s], themes);
       if (sc <= 0) continue;
       var rIdx = order.indexOf(String(rows[s][1]).trim());
       var rank = rIdx === -1 ? 99 : rIdx;
+      if (bansB.length && _domainConflict(pool[b], rowTxt[s])) continue;  // v9.7
       if (sc > bScore || (sc === bScore && rank < bRank) ||
           (sc === bScore && rank === bRank && Math.random() < 0.5)) {
         bScore = sc; bRank = rank; bBest = rows[s];
@@ -207,7 +281,7 @@ function _bestThematicPairFromRows(rows, order, cands, meta) {
   return win[Math.floor(Math.random() * win.length)];
 }
 
-function _pickAbilityForArtifact(path, artifactRarity, themes, exactOnly) {
+function _pickAbilityForArtifact(path, artifactRarity, themes, exactOnly, baseInfo) {
   if (!themes) themes = [];
   var meta = ART_PATH_META[path] || ART_PATH_META["Магический"];
   var fallback = {
@@ -222,6 +296,14 @@ function _pickAbilityForArtifact(path, artifactRarity, themes, exactOnly) {
     var rows = _readAbilityRows(path);
     if (!rows) return fallback;
 
+    // v9.7: доменное вето по базе (если передана) — строка-конфликт отсекается
+    var bansInfo = baseInfo ? _baseDomainBans(baseInfo) : [];
+    function rowOk(idx) {
+      if (!bansInfo.length) return true;
+      var t = String(rows[idx][0] || "") + " " + String(rows[idx][3] || "") + " " + String(rows[idx][4] || "");
+      return !_domainConflict(baseInfo, t);
+    }
+
     // ── v8.10: закреплённая редкость — СТРОГИЙ режим ──
     // Способность берётся только из строк РОВНО этой редкости (сначала
     // тематические, потом любые). v8.12: если строк такого тира на листе
@@ -233,13 +315,21 @@ function _pickAbilityForArtifact(path, artifactRarity, themes, exactOnly) {
       for (var e2 = 0; e2 < rows.length; e2++) {
         if (_canonicalAbilityRarity(rows[e2][1]) === artifactRarity) exactRows.push(rows[e2]);
       }
-      if (exactRows.length) {
+      // v9.7: сначала без конфликтов домена, при пустоте — весь тир
+      var exactOk = [];
+      if (bansInfo.length) {
+        for (var e3 = 0; e3 < exactRows.length; e3++) {
+          var t3 = String(exactRows[e3][0] || "") + " " + String(exactRows[e3][3] || "") + " " + String(exactRows[e3][4] || "");
+          if (!_domainConflict(baseInfo, t3)) exactOk.push(exactRows[e3]);
+        }
+      } else exactOk = exactRows;
+      if (exactOk.length) {
         var poolEx = [];
         if (themes.length) {
-          var chosenEx = _chooseAbilityFromRows(exactRows, artifactRarity, themes);
+          var chosenEx = _chooseAbilityFromRows(exactOk, artifactRarity, themes);
           if (chosenEx) poolEx = [chosenEx.row];
         }
-        if (!poolEx.length) poolEx = exactRows;
+        if (!poolEx.length) poolEx = exactOk;
         return _abilityFromRow(poolEx[Math.floor(Math.random() * poolEx.length)], meta);
       }
     }
@@ -251,20 +341,23 @@ function _pickAbilityForArtifact(path, artifactRarity, themes, exactOnly) {
     if (themes.length) {
       // 1) Лучшая тема внутри приоритетной редкости → 2) лучшая тема в любой (смысл важнее баланса)
       var chosen = _chooseAbilityFromRows(rows, artifactRarity, themes);
-      if (chosen) pool = [chosen.row];
+      if (chosen && rowOk(rows.indexOf(chosen.row))) pool = [chosen.row];
     }
 
     // 3) Совпадение редкости без темы
     if (!pool.length) {
       for (var j2 = 0; j2 < order.length && pool.length === 0; j2++) {
         for (var k2 = 0; k2 < rows.length; k2++) {
-          if (String(rows[k2][1]).trim() === order[j2]) pool.push(rows[k2]);
+          if (String(rows[k2][1]).trim() === order[j2] && rowOk(k2)) pool.push(rows[k2]);
         }
       }
     }
 
-    // 4) Совсем любые строки (последний fallback)
-    if (!pool.length) pool = rows;
+    // 4) Совсем любые строки (последний fallback) — v9.7: без конфликтов домена
+    if (!pool.length) {
+      for (var k3 = 0; k3 < rows.length; k3++) if (rowOk(k3)) pool.push(rows[k3]);
+      if (!pool.length) pool = rows;
+    }
 
     var ab = _abilityFromRow(pool[Math.floor(Math.random() * pool.length)], meta);
     // ── v8.12: пермаркировка при закреплённой редкости ──

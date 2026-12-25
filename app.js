@@ -5,6 +5,23 @@
 (function () {
   "use strict";
 
+  // ---------- v10.1: вехи зомби 25/50/100 — именные умения-эволюции ----------
+  // Как у NPC: на каждом пороге зомби получает ИНТЕРЕСНУЮ способность с
+  // описанием (а не вторую метку-комбо). Ровно одна веха на порог, без
+  // повторов; tier = порог (25 → 1, 50 → 2, 100 → 3), при пустом ярусе —
+  // откат к неиспользованным способностям младших ярусов. Только к6/к10.
+  const ZOMBIE_MILESTONE_ABILITIES = [
+    { tier: 1, name: "Отросшие когти", effect: "Когти отрастают заново и не стираются: урон Драки зомби увеличивается на 2, а захваты против самого зомби срываются (СЛ Ловкости 15).", mut: "пальцы удлинились и лопнули — из трещин вышли тёмные роговые когти, оставляющие борозды на бетоне." },
+    { tier: 1, name: "Мёртвая хватка", effect: "Захват зомби не разрывается уроном: жертва тратит действие, чтобы вырваться (СЛ Стойкости, равная ТН проверок зомби), иначе остаётся схваченной.", mut: "кисти вздулись и почернели; пальцы согнулись под нечеловеческим углом и больше не разгибаются." },
+    { tier: 1, name: "Некротический выброс", effect: "Тратит 2 Н — Выброс (раз в 4 раунда): волна мёртвой энергии в 5 м, 1к10 некротического урона всем, кроме нежити.", mut: "рёбра проступили сквозь кожу тусклым фосфорным узором, между ними сочится серое свечение." },
+    { tier: 2, name: "Плоть-панцирь", effect: "Входящий урон снижается на 3 (не меньше 1); первый раз за бой урон, который добивает зомби, оставляет ему 5 хитов. Огонь панцирь не снижает — плоть плавится.", mut: "кожа задубела в серо-бурые пластины, швы между ними тянутся гнилыми нитями и хрустят на ходу." },
+    { tier: 2, name: "Второй живот", effect: "Съеденная плоть лечит зомби: действие поедания восстанавливает 2к6 хитов; трупы на поле боя он доедает, не прерывая погоню.", mut: "живот разошёлся вертикальным швом, внутри — второй, меньший желудок с собственным пульсом." },
+    { tier: 2, name: "Хор гортаней", effect: "Раз в бой тратит 3 Н — Хор (2 раунда): все живые в 15 м получают Помеху к атакам и проверкам — мёртвые голоса сбивают дыхание и прицеливание.", mut: "шея расслоилась тремя гортанными складками; в такт шагам из них доносится чужой шёпот." },
+    { tier: 3, name: "Аватар некрозарядки", effect: "Тело проводит мёртвую энергию: иммунитет к некротическому урону, каждая атака зомби несёт дополнительный 1к10 некротического урона.", mut: "под кожей бегают чёрные разряды; у глазниц и рта — ровное фиолетовое свечение, не гаснущее никогда." },
+    { tier: 3, name: "Повелитель павших", effect: "Нежить в 10 м не атакует зомби. Раз в бой тратит 4 Н — Подъём: поднимает до 3 трупов рядом простыми зомби на 1 час.", mut: "спина распахнулась рёберным воротником; в его тени шелестят поднятые им мертвецы." },
+    { tier: 3, name: "Чумное ядро", effect: "В момент смерти зомби взрывается чумным ядром: все в 5 м получают 2к10 некротического урона и заражение (TN 18); труп взорвавшегося зомби больше не поднимается.", mut: "грудная клетка заменена пульсирующим чумным ядром — сквозь рёбра видно, как оно гонит чёрную жижу." }
+  ];
+
   // ---------- ЧИСТОЕ ЯДРО ----------
   function rollWeb(opts) {
     const levelVal = Math.max(1, Math.min(100, Math.floor(Number(opts && opts.level) || 1)));
@@ -200,40 +217,21 @@
     const uniqueAbilities = buildZombieUniqueAbility(typeCode, rarity);
     const flavor = getZombieDescription(subGroup, typeCode);
 
-    // --- v10.0: вехи 25/50/100 — как у NPC: на каждом пороге зомби получает
-    // дополнительную метку-умение (комбо «ведущая × поддержка», при отсутствии —
-    // одиночная метка чужой буквы). Ровно одна веха на порог, без повторов. ---
+    // --- v10.1: вехи 25/50/100 — ИНТЕРЕСНЫЕ умения-эволюции, как у NPC:
+    // именная способность с описанием из пула некро-эволюций, без повторов.
+    // Ровно одна веха на порог; при пустом ярусе — младший неиспользованный. ---
     const zombieMilestones = [];
     if (levelVal >= 25) {
-      const msLeads = zLeadSeq(typeCode);
-      const msSupports = zSupportSeq(typeCode);
-      const firstPair = (msLeads.length > 0 && msSupports.length > 0) ? msLeads[0] + msSupports[0].toLowerCase() : null;
-      const takenCombos = {};
-      const takenSingles = {};
-      const msCandidate = function () {
-        for (let li = 0; li < msLeads.length; li++) {
-          for (let si = 0; si < msSupports.length; si++) {
-            const key = msLeads[li] + msSupports[si].toLowerCase();
-            if (key === firstPair || takenCombos[key]) continue;
-            const sc = ZOMBIE_SUPPORT_COMBOS[key];
-            if (sc) return { kind: "combo", key: key, name: sc.name, effect: sc.effect, mut: sc.mut };
-          }
-        }
-        for (let li = 0; li < ZOMBIE_LETTERS_LIST.length; li++) {
-          const L = ZOMBIE_LETTERS_LIST[li];
-          if (occCapital[L] > 0 || occLower[L] > 0) continue;
-          if (takenSingles[L]) continue;
-          const sg = ZOMBIE_SINGLE_ABILITY[L];
-          if (sg) return { kind: "single", key: L, name: "Вторая метка: " + sg.name, effect: sg.effect, mut: sg.mut };
-        }
-        return null;
-      };
+      const takenMs = {};
       [25, 50, 100].forEach(function (T) {
         if (levelVal < T) return;
-        const c = msCandidate();
-        if (!c) return;
-        if (c.kind === "combo") takenCombos[c.key] = 1; else takenSingles[c.key] = 1;
-        zombieMilestones.push({ threshold: T, name: c.name, effect: c.effect, mut: c.mut });
+        const tier = T === 25 ? 1 : (T === 50 ? 2 : 3);
+        let pool = ZOMBIE_MILESTONE_ABILITIES.filter(function (a) { return a.tier === tier && !takenMs[a.name]; });
+        if (pool.length === 0) pool = ZOMBIE_MILESTONE_ABILITIES.filter(function (a) { return a.tier < tier && !takenMs[a.name]; });
+        if (pool.length === 0) return;
+        const a = pool[Math.floor(Math.random() * pool.length)];
+        takenMs[a.name] = 1;
+        zombieMilestones.push({ threshold: T, name: a.name, effect: a.effect, mut: a.mut });
       });
     }
 
@@ -451,17 +449,17 @@
         '</div>' +
         '<div class="npc2-line"' + CE + '>🗡 Атака: +' + d.attackMod + ' (' + d.attackDetail + ') • Урон: ' + d.zombieDamage + '</div>' +
         '<div class="npc2-line"' + CE + '>🧪 Иммунитеты: урон ядом; некротический урон; состояние «отравление» • ☣ Заражение: TN ' + d.infectionSS + '</div>' +
+        // v10.1: навыки — пилюлями сразу ПОД строкой атаки, как на листе NPC
+        '<div class="npc2-skills">' + skillPills + '</div>' +
         d.mutBlockHtml +
         d.uniqueCardHtml +
-        // v10.0: вехи 25/50/100 — блок пороговых меток, как пороговые особенности NPC
+        // v10.1: вехи 25/50/100 — именные умения-эволюции, как пороговые у NPC
         (d.zombieMilestones.length > 0
           ? '<div class="section-title">◈ Вехи (пороги 25/50/100)</div>' + d.zombieMilestones.map(function (m) {
               return '<div class="npc2-ab thr-ab">◈ Веха ' + m.threshold + ' ур. — <b>«' + m.name + '»</b><br><span class="eq-detail">' + m.effect + '</span></div>';
             }).join("")
           : "") +
         '<div class="section-title">☠ Способности</div>' + abBlocks +
-        '<div class="section-title">Навыки</div>' +
-        '<div class="npc2-skills">' + skillPills + '</div>' +
         '<div class="npc2-xp"' + CE + '>💎 Награда: ~' + d.xpReward + ' опыта (' + d.rarityCoeff + ')' + d.pearlCardStr + '</div>' +
         '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>' +
       '</div>';

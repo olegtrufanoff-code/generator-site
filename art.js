@@ -293,7 +293,7 @@
     } else if (art.characteristics && art.characteristics !== "—") {
       h += '<div class="ic-char">✨ Свойства: ' + esc(art.characteristics) + '</div>';
     }
-    if (art.synergyItem) h += '<div class="ic-stats">🔗 Синергия: ' + esc(art.synergyItem) + '</div>';
+    // v9.7: строка «Синергия: …» с карточки убрана (осталась в строке Сундука)
     h += '<button class="ic-png" type="button">📷 PNG</button>';
     h += '</div>';
     return h;

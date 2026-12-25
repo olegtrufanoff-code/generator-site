@@ -595,18 +595,42 @@ function npcMilestoneAbilities(pools, specName, level, msSettings, warns, usedKe
       });
     }
   });
-  // 2) авто-вехи: все классовые с lock ≤ уровня, ЧЬИ пороги не подавлены ("off")
-  //    и не заменены ручным выбором ("names"); нестандартные lock (30, 75…) выдаются как в v7.7
-  if (specName) pools.classPool.forEach(function(ab) {
-    if (!ab.lock || level < ab.lock) return;
-    if (ab.lock === 25 || ab.lock === 50 || ab.lock === 100) {
-      const cfg = set[ab.lock];
-      if (cfg && cfg.mode === "off") return;   // веха подавлена («Не используется»)
-      if (manualThresholds[ab.lock]) return;    // порог заменён ручным выбором
-    }
-    if (!npcSpecMatch(ab.specTokens, target)) return; // v7.8: стемы/префиксы листа
-    pushOnce(ab, 0);
-  });
+  // 2) авто-вехи: v10.1 — РОВНО ОДНА веха на отмеченный порог 25/50/100
+  //    (правка хозяина: «там будет только та веха, которая подходит под класс»,
+  //    без огромного списка). В листах есть пороги 25 и 50 (lock=100 в данных
+  //    нет), у 54 классов пороги нестандартные (30/75) — поэтому порог
+  //    сопоставляется с ОЧЕРЕДНЫМ умением-вехой класса: сначала точный lock === T,
+  //    затем ближайшее не выданное lock > предыдущего, затем любое не выданное.
+  //    Класс без умений-вех — порог пуст. Порог "off" подавлен, порог ручного
+  //    выбора ("names") не дублируется.
+  if (specName) {
+    const cands = [];
+    pools.classPool.forEach(function(ab) {
+      if (!ab.lock || level < ab.lock) return;
+      if (!npcSpecMatch(ab.specTokens, target)) return; // v7.8: стемы/префиксы листа
+      if (ab.lock === 25 || ab.lock === 50 || ab.lock === 100) {
+        const cfg = set[ab.lock];
+        if (cfg && cfg.mode === "off") return;   // веха подавлена («Не используется»)
+        if (manualThresholds[ab.lock]) return;    // порог заменён ручным выбором
+      }
+      cands.push(ab);
+    });
+    cands.sort(function(a, b) { return a.lock - b.lock; });
+    let prevLock = 0;
+    [25, 50, 100].forEach(function(T) {
+      const cfg = set[T];
+      if (cfg && cfg.mode === "off") return;      // порог не отмечен
+      if (manualThresholds[T]) return;             // порог выдан вручную
+      let i = cands.findIndex(function(c) { return c.lock === T && !c._msTaken; });
+      if (i === -1) i = cands.findIndex(function(c) { return c.lock > prevLock && !c._msTaken; });
+      if (i === -1) i = cands.findIndex(function(c) { return !c._msTaken; });
+      if (i === -1) return;
+      const ab = cands[i];
+      ab._msTaken = 1;
+      prevLock = ab.lock;
+      pushOnce(ab, 0);
+    });
+  }
   out.sort(function(a, b) { return (a.lock || a._msRow || 0) - (b.lock || b._msRow || 0); });
   return out;
 }
