@@ -40,7 +40,10 @@
   const BEAST_SKILLS_DEFAULT = ["Драка", "Скрытность", "Восприятие"];
   const BEAST_SKILL_SIZE = { "мелкий": "Акробатика", "средний": "", "крупный": "Атлетика", "исполинский": "Атлетика" };
 
-  function buildBeastSkills(speciesName, size) {
+  // v10.0: навыки зверя — по принципу NPC «под атаки»: обязательная Драка
+  // (боевой навык в параметре Атаки), лестница ступеней по уровню (гл. 5.3):
+  // кап 5/10/15, Опытных 2 + ур./10, Эксперт — npcExpertCount (с 25 ур., редкость)
+  function buildBeastSkills(speciesName, size, levelVal) {
     const n = String(speciesName || "").toLowerCase();
     const reg = (typeof NPC_SKILL_LIST !== "undefined" && NPC_SKILL_LIST) ? NPC_SKILL_LIST : null;
     let pool = BEAST_SKILLS_DEFAULT;
@@ -60,13 +63,33 @@
     if (sizeSkill && !out.some(function (o) { return o.name === sizeSkill; })) out.push({ name: sizeSkill, bonus: 5 });
     // обязательное владение группы (человекообразным — транспорт) выдаётся всегда
     if (group && group.must && !out.some(function (o) { return o.name === group.must; })) out.push({ name: group.must, bonus: 5 });
-    // v9.9: ступени как у NPC (гл. 5.3): Опытный ~30%, Эксперт — уровень
-    // чемпионов мира, шанс 4% и максимум один на зверя; остальные Обученные
-    let expertGiven = false;
-    out.forEach(function (o) {
-      if (!expertGiven && Math.random() < 0.04) { o.bonus = 15; expertGiven = true; }
-      else if (Math.random() < 0.30) o.bonus = 10;
+    // v10.0: Драка — боевой навык зверя, выдаётся всегда (идёт в параметр Атаки)
+    if (!out.some(function (o) { return o.name === "Драка"; })) out.unshift({ name: "Драка", bonus: 5 });
+    // v10.0: ступени как у NPC (гл. 5.3): кап по уровню, Опытные 2 + ур./10,
+    // Эксперт — npcExpertCount (уровень чемпионов мира, с 25 ур., редкий)
+    const tierCap = levelVal >= 12 ? 15 : (levelVal >= 5 ? 10 : 5);
+    const nSk = out.length;
+    const experts = Math.min((typeof npcExpertCount === "function") ? npcExpertCount(levelVal, "") : 0, nSk);
+    const experienced = Math.min(2 + Math.floor(levelVal / 10), nSk - experts);
+    out.forEach(function (o, i) {
+      let b = 5;
+      if (i < experts) b = 15; else if (i < experts + experienced) b = 10;
+      o.bonus = Math.min(b, tierCap);
     });
+    // контроль бюджета как у NPC (гл. 5.3) — срезаем ступени с конца списка
+    if (typeof npcSkillBudget === "function" && typeof npcSkillCost === "function") {
+      let budget = npcSkillBudget(levelVal);
+      let spent = out.reduce(function (sum, s) { return sum + npcSkillCost(s.bonus); }, 0);
+      let guard = 0;
+      while (spent > budget && guard < 100) {
+        guard++;
+        let idx = -1;
+        for (let i = out.length - 1; i >= 0; i--) { if (out[i].bonus > 5) { idx = i; break; } }
+        if (idx === -1) break;
+        out[idx].bonus = out[idx].bonus === 15 ? 10 : 5;
+        spent = out.reduce(function (sum, s) { return sum + npcSkillCost(s.bonus); }, 0);
+      }
+    }
     return out;
   }
 
@@ -376,6 +399,18 @@
     if (rarity === "Редкий" || rarity === "Эпический" || rarity === "Легендарный") abilities.push(abPool[2]);
     if (rarity === "Эпический" || rarity === "Легендарный") abilities.push(abPool[3]);
 
+    // v10.0: вехи 25/50/100 — как у NPC: на каждом пороге зверь получает
+    // дополнительную способность стихии из пула (без повторов)
+    const milestones = [];
+    {
+      let nextAb = abilities.length;
+      [25, 50, 100].forEach(function (T) {
+        if (levelVal < T) return;
+        if (nextAb >= abPool.length) return;
+        milestones.push({ threshold: T, text: abPool[nextAb++] });
+      });
+    }
+
     // v8.27: набор атак выбирается из 3 вариантов стихии случайно
     const wordsSets = elDef.words;
     const atkW = wordsSets[Math.floor(Math.random() * wordsSets.length)];
@@ -389,9 +424,17 @@
     const abilitiesTextHtml = abilities.map(a => "• " + a).join("<br><br>");
     const abilitiesTextRaw = attacks.concat(abilities).map(a => "• " + a.replace(/<\/?[^>]+(>|$)/g, "")).join("\n");
 
-    // v9.7: владения навыками — только подходящие виду; пул Стихии для трекера
-    const skills = buildBeastSkills(baseName, beastSize);
-    const skillsText = skills.join(", ");
+    // v10.0: владения навыками — только подходящие виду + обязательная Драка;
+    // ступени по лестнице NPC (под атаки); параметры Атаки — как у NPC:
+    // мод. Силы + размер тела + Драка; пассивное восприятие = 18 + мод. Восприятия
+    const skills = buildBeastSkills(baseName, beastSize, levelVal);
+    const skDegTxt = function (b) { return b >= 15 ? "Эксперт" : (b >= 10 ? "Опытный" : "Обученный"); };
+    const skillsText = skills.map(function (s) { return s.name + " +" + s.bonus + " (" + skDegTxt(s.bonus) + ")"; }).join("; ");
+    const brawlSkill = skills.find(function (s) { return s.name === "Драка"; });
+    const attackMod = modP + sizeAtk + (brawlSkill ? brawlSkill.bonus : 0);
+    const attackDetail = "Сила" + (sizeAtk > 0 ? " (массивное тело +" + sizeAtk + ")" : "") + (brawlSkill ? " + Драка +" + brawlSkill.bonus : " (без владения)");
+    const beastDamage = atkDice + " " + fMod(modP + sizeAtk);
+    const passivePerc = 18 + modS;
     const styxPool = stats.N;
 
     const resultRows = [
@@ -417,7 +460,11 @@
       ["ПЗ:", pz],
       ["Скорость:", speed + " м/с"],
       ["Инициатива:", fMod(initMod)],
-      ["Способности:", abilitiesTextRaw]
+      ["Атака:", "+" + attackMod + " (" + attackDetail + ")"],
+      ["Урон:", beastDamage],
+      ["Пассивное восприятие:", passivePerc],
+      ["Способности:", abilitiesTextRaw],
+      ["Вехи:", milestones.length > 0 ? milestones.map(function (m) { return "веха " + m.threshold + " ур.: " + String(m.text).split(":")[0].replace(/<\/?strong>/g, "").trim(); }).join("; ") : "—"]
     ];
 
     return {
@@ -427,6 +474,8 @@
       modP: modP, modD: modD, modI: modI, modH: modH, modS: modS, modV: modV, modE: modE, modN: modN,
       modW: modW, modC: modC,
       hp: hp, pz: pz, speed: speed, spdBase: spdBase, initMod: initMod,
+      attackMod: attackMod, attackDetail: attackDetail, beastDamage: beastDamage, passivePerc: passivePerc,
+      milestones: milestones,
       orPoints: orPoints, levelVal: levelVal, attacks: attacks,
       skills: skills, skillsText: skillsText, styxPool: styxPool,
       abilities: abilities, abilitiesTextHtml: abilitiesTextHtml, abilitiesTextRaw: abilitiesTextRaw,
@@ -514,6 +563,8 @@
           '<div class="vital"><span class="v-label">🛡️ ПЗ</span><span class="v-val"' + CE + '>' + d.pz + '</span></div>' +
           '<div class="vital"><span class="v-label">🚶 Скорость</span><span class="v-val"' + CE + '>' + d.speed + ' м/с</span></div>' +
           '<div class="vital"><span class="v-label">⚡ Инициатива</span><span class="v-val"' + CE + '>' + (d.initMod >= 0 ? "+" : "") + d.initMod + '</span></div>' +
+          // v10.0: пассивное восприятие — ячейкой в первой строке, как на листе NPC
+          '<div class="vital"><span class="v-label">👁 Пассивное восприятие</span><span class="v-val"' + CE + '>' + d.passivePerc + '</span></div>' +
         '</div>' +
         '<div class="statgrid">' + statCells + '</div>' +
         '<div class="statgrid" style="margin-bottom:0">' + statCells2 + '</div>' +
@@ -521,8 +572,15 @@
           poolCellHtml('Пункты выносливости', d.stats.E) +
           poolCellHtml('Пункты стихии', d.styxPool) +
         '</div>' +
+        '<div class="npc2-line"' + CE + '>🗡 Атака: +' + d.attackMod + ' (' + d.attackDetail + ') • Урон: ' + d.beastDamage + '</div>' +
         '<div class="section-title">⚔ Атаки</div>' + abBlocks +
         '<div class="section-title">✨ Способности стихии</div>' + elBlocks +
+        // v10.0: вехи 25/50/100 — блок пороговых способностей, как у NPC
+        (d.milestones.length > 0
+          ? '<div class="section-title">◈ Вехи (пороги 25/50/100)</div>' + d.milestones.map(function (m) {
+              return '<div class="npc2-ab thr-ab">◈ Веха ' + m.threshold + ' ур. — ' + abFmt(m.text) + '</div>';
+            }).join("")
+          : "") +
         '<div class="section-title">🐾 Навыки и владения</div>' +
         '<div class="npc2-skills">' + skillPills + '</div>' +
         '<div class="npc2-xp"' + CE + '>💎 Опыт за зверя: ' + d.orPoints + ' ОР</div>' +
