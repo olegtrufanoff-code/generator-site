@@ -170,13 +170,12 @@
     // v8.61: множитель бьёт ВСЁ, что входит в характеристику
     for (let l of ZOMBIE_LETTERS_LIST) stats[l] = Math.round(stats[l] * ZOMBIE_STAT_MULT[l]);
 
-    // v10.2: Интеллект, Мудрость и Харизма — всегда нули (правка хозяина):
-    // мертвец без сознания — три «духовных» стата не качаются ни буквенным
-    // кодом, ни уровнем (мод. −2). Инициатива у зомби считается по
-    // Ловкости/Восприятию, Некроэнергия (Н) остаётся рабочим статом.
-    stats.I = 0;
-    stats.W = 0;
-    stats.C = 0;
+    // v10.2 (откат по правке хозяина «верни интеллект, мудрость и харизму»):
+    // Мудрость (W) и Харизма (C) — вне буквенного кода: уровнем и буквами
+    // НЕ качаются, значения всегда низкие (3–5, мод. −2…−1). Интеллект (I)
+    // качается буквенным кодом как раньше.
+    stats.W = 3 + Math.floor(Math.random() * 3);
+    stats.C = 3 + Math.floor(Math.random() * 3);
 
     function getMod(val) { return Math.floor((val - 10) / 5); }
     const modP = getMod(stats.P), modD = getMod(stats.D), modI = getMod(stats.I);
@@ -313,8 +312,8 @@
       ["Пассивное восприятие:", zombiePassivePerc],
       ["Иммунитеты:", "урон ядом; некротический урон; состояние «отравление»"],
       ["Заражение (TN):", infectionSS + " (18 + мод. Некроэнергии)"],
-      ["Мудрость:", stats.W + " (мод. " + modW + ") — всегда 0"],
-      ["Харизма:", stats.C + " (мод. " + modC + ") — всегда 0"],
+      ["Мудрость:", stats.W + " (мод. " + modW + ") — не качается"],
+      ["Харизма:", stats.C + " (мод. " + modC + ") — не качается"],
       ["Пул Некроэнергии (Н):", necroPool],
       ["Пул Выносливости (Е):", stamPool],
       ["Навыки:", zombieSkillsStr],
@@ -512,8 +511,8 @@
       btnPng.disabled = true;
       const old = btnPng.textContent;
       btnPng.textContent = "Готовим PNG…";
-      window.html2canvas(cardEl, { backgroundColor: null, scale: 2, // v9.5: кнопка сохранения не попадает в PNG — удаляем её в клоне карточки
-        onclone: function (doc) { var b5 = doc.querySelectorAll("button.ic-png, button.npc2-dl-btn"); for (var i5 = 0; i5 < b5.length; i5++) { var w5 = b5[i5].closest(".npc2-btns") || b5[i5]; if (w5 && w5.parentNode) w5.parentNode.removeChild(w5); } } }).then(function (canvas) {
+      window.html2canvas(cardEl, {ignoreElements: function (el) { return el && el.tagName === "BUTTON"; },  backgroundColor: null, scale: 2, // v9.5: кнопка сохранения не попадает в PNG — удаляем её в клоне карточки
+        onclone: function (doc) { var b5 = doc.querySelectorAll("button"); for (var i5 = 0; i5 < b5.length; i5++) { if (b5[i5].parentNode) b5[i5].parentNode.removeChild(b5[i5]); } } }).then(function (canvas) {
         const link = document.createElement("a");
         link.download = (elCard.dataset.zname || "зомби") + ".png";
         link.href = canvas.toDataURL("image/png");

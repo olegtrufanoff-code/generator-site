@@ -591,8 +591,8 @@
       if (!card) return;
       const btn = t.closest("button.ic-png");
       btn.disabled = true;
-      window.html2canvas(card, { scale: 2, backgroundColor: null, useCORS: true, // v10.2: ★ и кнопка PNG не попадают в картинку
-        onclone: function (doc) { const b5 = doc.querySelectorAll("button.ic-col, button.ic-png"); for (let i5 = 0; i5 < b5.length; i5++) { if (b5[i5].parentNode) b5[i5].parentNode.removeChild(b5[i5]); } } }).then(function (canvas) {
+      window.html2canvas(card, {ignoreElements: function (el) { return el && el.tagName === "BUTTON"; },  scale: 2, backgroundColor: null, useCORS: true, // v10.2: ★ и кнопка PNG не попадают в картинку
+        onclone: function (doc) { const b5 = doc.querySelectorAll("button"); for (let i5 = 0; i5 < b5.length; i5++) { if (b5[i5].parentNode) b5[i5].parentNode.removeChild(b5[i5]); } } }).then(function (canvas) {
         const a = document.createElement("a");
         a.download = "world-" + Date.now() + ".png";
         a.href = canvas.toDataURL("image/png");

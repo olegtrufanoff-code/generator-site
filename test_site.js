@@ -98,8 +98,8 @@ for (let iter = 0; iter < 400; iter++) {
   check(d.initiative === "1d10 + " + Math.max(getMod(d.stats.D), getMod(d.stats.I), getMod(d.stats.S)), "initiative");
 
   // 3) Статы > 0, кратность множителя применена (I не может быть большим)
-  // v10.2: Интеллект (I) зомби всегда 0 — бессмысленный мертвец; остальные статы > 0
-  for (const l of LETTERS) if (l !== "I") check(d.stats[l] > 0, "stat>0 " + l + " " + d.typeCode);
+  // v10.2 (откат): Интеллект снова качается буквенным кодом — все статы > 0
+  for (const l of LETTERS) check(d.stats[l] > 0, "stat>0 " + l + " " + d.typeCode);
 
   // 4) Жемчуг: уровень >= 10 -> ОР = уровень × множитель
   if (d.levelVal >= 10) {
@@ -190,14 +190,14 @@ for (const p of PAIRS) {
   check(html.indexOf("raw-table") === -1 && html.indexOf("Таблица результатов") === -1, "v9.6: карточка зомби без таблицы результатов");
   check(/stat-val"[^>]*>\+|stat-val"[^>]*>−/.test(html), "v9.6: карточка зомби — модификатор крупно в стат-сетке");
   check(html.indexOf('class="stat-mod">мод. ') === -1, "v9.6: карточка зомби — в стат-ячейках без подписи «мод.»");
-  // v10.2: Интеллект/Мудрость/Харизма — всегда 0 (бессмысленный мертвец,
-  // правка хозяина); трекеры Н/Е; без строки «Е — очки…»
-  check(d.stats.I === 0 && d.stats.W === 0 && d.stats.C === 0, "v10.2: зомби — Интеллект/Мудрость/Харизма = 0");
+  // v10.2 (откат правки хозяина): Интеллект/Мудрость/Харизма — как в v9.7;
+  // трекеры Н/Е; без строки «Е — очки…»
+  check(d.stats.W >= 3 && d.stats.W <= 5 && d.stats.C >= 3 && d.stats.C <= 5, "v10.2: зомби — Мудрость/Харизма низкие (3–5)");
   const dW1 = roll({ level: 1, rarity: "Обычный", code: "S" });
   const dW100 = roll({ level: 100, rarity: "Легендарный", code: "S" });
-  check(dW1.stats.I === 0 && dW1.stats.W === 0 && dW1.stats.C === 0 &&
-        dW100.stats.I === 0 && dW100.stats.W === 0 && dW100.stats.C === 0,
-    "v10.2: зомби — I/W/C = 0 на любом уровне и буквенном коде");
+  check(dW1.stats.W >= 3 && dW1.stats.W <= 5 && dW100.stats.W >= 3 && dW100.stats.W <= 5 &&
+        dW1.stats.C >= 3 && dW1.stats.C <= 5 && dW100.stats.C >= 3 && dW100.stats.C <= 5,
+    "v10.2: зомби — W/C не растут от уровня");
   check(html.indexOf("pool-grid") !== -1, "v9.9: зомби — пулы в ячейках (вместо шкал)");
   check(html.indexOf("Пункты выносливости") !== -1 && html.indexOf("Пункты некроэнергии") !== -1,
     "v9.9: зомби — ячейки «Пункты выносливости / некроэнергии»");
@@ -669,6 +669,10 @@ let artCount = 0, npcCount = 0, abCount = 0;
       "NPC: v10.2 — в обычных слотах нет умений-вех");
     const html = NPC_RENDER_CARD(d);
     check(html.indexOf(d.npcName) !== -1 && html.indexOf("zcard") !== -1, "NPC: карточка");
+    // v10.2: описание NPC — внешность и характер, без старых заглушек пути
+    check(/Внешность: .*Характер: /.test(d.descText) && String(d.descText).indexOf("шёпот древних") === -1,
+      "NPC: v10.2 — описание = внешность + характер (без «шёпот древних»)");
+    check(html.indexOf("Внешность:") !== -1 && html.indexOf("Характер:") !== -1, "NPC: v10.2 — внешность/характер на карточке");
     // v9.7: единый стиль с зомби/животными — мод крупно, единые vitals, трекеры
     check(/stat-val"[^>]*>\+|stat-val"[^>]*>−/.test(html), "v9.7: NPC — модификатор крупно в стат-сетке");
     check(html.indexOf("v-label") !== -1 && html.indexOf("npc2-vitals") === -1, "v9.7: NPC — единые плашки .vital");

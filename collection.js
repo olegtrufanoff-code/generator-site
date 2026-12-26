@@ -187,6 +187,7 @@
         '<title>Коллекция — Система Развития</title>' + styles +
         '<style>body { margin:0; background:#fff; }' +
         '.print-page { page-break-after: always; break-after: page; padding: 12px; }' +
+        '.print-page button { display:none !important; }' +
         '@media print { .print-page { page-break-after: always; } }</style></head><body>' + body + '</body></html>');
       w.document.close();
       setTimeout(function () { try { w.focus(); w.print(); } catch (eP) {} }, 400);
