@@ -33,7 +33,14 @@
     };
     const orig = Math.random;
     Math.random = rand;
-    try { return fn(); } finally { Math.random = orig; }
+    // v10.4: счётчик глубины — генераторы внутри WITH_SEED видят «мы под сидом»
+    // и отключают недетерминированные примеси (анти-повтор предметов items.js),
+    // иначе находки не воспроизводятся сидом
+    globalThis.__SR_SEED_DEPTH__ = (globalThis.__SR_SEED_DEPTH__ || 0) + 1;
+    try { return fn(); } finally {
+      Math.random = orig;
+      globalThis.__SR_SEED_DEPTH__--;
+    }
   }
 
   // текущий сид из глобального поля шапки (пусто = случайно)

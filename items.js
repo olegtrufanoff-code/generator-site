@@ -50,7 +50,16 @@
   // ---------- ЧИСТОЕ ЯДРО (generateItem / generateItems71 v7.9–v8.19) ----------
   var _recentNames = {};   // анти-повтор сессии (окно 25, как v8.19)
 
+  // v10.4 (сид в находки): анти-повтор хранит память между вызовами и потому
+  // ЛОМАЕТ воспроизводимость по сиду. Внутри WITH_SEED (см. seed.js,
+  // __SR_SEED_DEPTH__) анти-повтор отключается — ролл становится чистой
+  // функцией от сида; вне сида работает как раньше.
+  function seedDepth() {
+    return (typeof globalThis.__SR_SEED_DEPTH__ === "number") ? globalThis.__SR_SEED_DEPTH__ : 0;
+  }
+
   function rememberName(name) {
+    if (seedDepth() > 0) return; // под сидом — без примесей
     var key = String(name || "").trim().toLowerCase();
     _recentNames[key] = 1;
     var keys = Object.keys(_recentNames);
@@ -107,7 +116,7 @@
       var row = pool[Math.floor(Math.random() * pool.length)];
       for (var t = 0; t < 8; t++) {
         var key = String(row.name).trim().toLowerCase();
-        if (!usedLocal[key] && !(_recentNames[key] && pool.length > 3)) break;
+        if (!usedLocal[key] && !(seedDepth() === 0 && _recentNames[key] && pool.length > 3)) break;
         row = pool[Math.floor(Math.random() * pool.length)];
       }
       usedLocal[String(row.name).trim().toLowerCase()] = true;

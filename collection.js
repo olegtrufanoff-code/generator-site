@@ -1,7 +1,8 @@
-// collection.js — v10.2: КОЛЛЕКЦИЯ и пакетная печать (пункт 1 плана улучшений).
+// collection.js — v10.4: КОЛЛЕКЦИЯ, поиск/фильтры и пакетная печать.
 // ★ на каждой карточке кладёт её в localStorage (до 200 шт.); вкладка
-// «💾 Коллекция» показывает список, отдаёт/принимает JSON и печатает карточки
-// буклетом — одна карточка на лист А4, сколько бы их ни было.
+// «💾 Коллекция» показывает список (поиск по имени + фильтры по вкладке
+// и редкости), отдаёт/принимает JSON и печатает карточки буклетом —
+// одна карточка на лист А4, сколько бы их ни было.
 // Хранилище вынесено в чистую фабрику COLLECTION_STORE(storage) — работает
 // и в Node-тестах (подставляем фейковое хранилище).
 (function () {
@@ -46,6 +47,31 @@
 
   globalThis.COLLECTION_STORE = store;
 
+  // v10.4 (п.3): чистая функция поиска/фильтров — и в UI, и в Node-тестах.
+  // q — подстрока имени без учёта регистра; tab — вкладка источника;
+  // rar (алиас: rarity) — редкость. Пустые параметры ничего не отрезают.
+  function collFilter(items, opts) {
+    const q = String((opts && opts.q) || "").trim().toLowerCase();
+    const tab = String((opts && opts.tab) || "").trim();
+    const rar = String((opts && (opts.rar || opts.rarity)) || "").trim();
+    return (items || []).filter(function (it) {
+      if (q && String(it.name || "").toLowerCase().indexOf(q) === -1) return false;
+      if (tab && String(it.tab || "") !== tab) return false;
+      if (rar && String(it.rarity || "") !== rar) return false;
+      return true;
+    });
+  }
+  globalThis.COLLECTION_FILTER = collFilter;
+
+  // редкость карточки — из плашки .ic-rar (предметы/звери/мир); у NPC может
+  // не быть — тогда пусто, фильтр «Без редкости» её просто не отрежет
+  function cardRarity(card) {
+    const el = card.querySelector(".ic-rar, .npc2-rar");
+    const txt = el ? String(el.textContent || "") : "";
+    const m = txt.match(/(Обычная|Необычная|Редкая|Эпическая|Легендарная|Уникальная)/);
+    return m ? m[1] : "";
+  }
+
   // ---------- браузерная часть ----------
   if (typeof document === "undefined" || !document.getElementById) return;
 
@@ -78,11 +104,22 @@
       updateBadge();
       return;
     }
+    // v10.4: поиск и фильтры — в списке остаётся то, что прошло;
+    // кнопки «👁/✖» работают по ИСХОДНОМУ индексу в хранилище
+    const shown = collFilter(items, filterOpts());
+    if (!shown.length) {
+      list.innerHTML = '<p class="coll-empty">Под фильтры ничего не подошло (' + items.length + ' всего).</p>';
+      updateBadge();
+      return;
+    }
     let h = "";
-    items.forEach(function (it, i) {
+    shown.forEach(function (it) {
+      const i = items.indexOf(it);
       h += '<div class="coll-line"><span class="coll-idx">' + (i + 1) + '</span>' +
         '<b>' + escHtml(it.name || "—") + '</b>' +
-        '<span class="coll-meta">' + escHtml(it.tab || "—") + " • " + escHtml(it.ts || "") +
+        '<span class="coll-meta">' + escHtml(it.tab || "—") +
+        (it.rarity ? " • " + escHtml(it.rarity) : "") +
+        " • " + escHtml(it.ts || "") +
         (it.seed ? " • сид " + escHtml(it.seed) : "") + '</span>' +
         '<button class="coll-show" data-i="' + i + '" type="button">👁 показать</button>' +
         '<button class="coll-del" data-i="' + i + '" type="button">✖</button></div>';
@@ -92,7 +129,44 @@
   }
 
   function escHtml(s) {
-    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/&gt;/g, "&gt;").replace(/"/g, "&quot;");
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // v10.4: текущие значения поиска/фильтров панели
+  function filterOpts() {
+    const q = document.getElementById("collSearch");
+    const t = document.getElementById("collTabF");
+    const r = document.getElementById("collRarF");
+    return {
+      q: q ? String(q.value || "") : "",
+      tab: t ? String(t.value || "") : "",
+      rar: r ? String(r.value || "") : ""
+    };
+  }
+
+  // выпадающие списки фильтров строятся из того, что реально есть в коллекции
+  function buildFilterOptions() {
+    const tabSel = document.getElementById("collTabF");
+    const rarSel = document.getElementById("collRarF");
+    if (!tabSel || !rarSel) return;
+    const items = st.all();
+    const tabs = {}, rars = {};
+    items.forEach(function (it) {
+      if (it.tab) tabs[it.tab] = 1;
+      if (it.rarity) rars[it.rarity] = 1;
+    });
+    function fill(sel, vals, allLabel) {
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">' + allLabel + "</option>";
+      Object.keys(vals).sort().forEach(function (v) {
+        const o = document.createElement("option");
+        o.value = v; o.textContent = v;
+        sel.appendChild(o);
+      });
+      if (cur && vals[cur]) sel.value = cur; // выбранное живёт, пока есть чем
+    }
+    fill(tabSel, tabs, "Все вкладки");
+    fill(rarSel, rars, "Все редкости");
   }
 
   // ★ на карточках — делегирование: работает для всех вкладок сразу
@@ -108,9 +182,11 @@
         ts: new Date().toISOString().slice(0, 16).replace("T", " "),
         tab: activeTab(),
         name: nameEl ? nameEl.textContent.trim() : "Без имени",
+        rarity: cardRarity(card),
         seed: (typeof globalThis.SEED_CURRENT === "function") ? globalThis.SEED_CURRENT() : "",
         html: card.outerHTML
       });
+      buildFilterOptions();
       renderList();
       colBtn.textContent = "★ 1"; // короткая подсказка «добавлено»
       setTimeout(function () { colBtn.textContent = "★"; }, 900);
@@ -145,6 +221,14 @@
   // экспорт / импорт / печать / очистка
   document.addEventListener("DOMContentLoaded", function () {
     renderList();
+    buildFilterOptions();
+    // v10.4: панель — поиск и фильтры в реальном времени
+    const sEl = document.getElementById("collSearch");
+    const tEl = document.getElementById("collTabF");
+    const rEl = document.getElementById("collRarF");
+    if (sEl) sEl.addEventListener("input", renderList);
+    if (tEl) tEl.addEventListener("change", renderList);
+    if (rEl) rEl.addEventListener("change", renderList);
     const expBtn = document.getElementById("btnCollExport");
     const impBtn = document.getElementById("btnCollImport");
     const prnBtn = document.getElementById("btnCollPrint");
@@ -158,6 +242,7 @@
       try {
         const data = JSON.parse(ta.value);
         const n = st.replaceAll(data);
+        buildFilterOptions();
         renderList();
         const status = document.getElementById("collStatus");
         if (status) status.textContent = "Импортировано: " + n;

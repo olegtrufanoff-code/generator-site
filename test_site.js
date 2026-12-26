@@ -790,7 +790,7 @@ let artCount = 0, npcCount = 0, abCount = 0;
 {
   const wroll = globalThis.WORLD_ROLL_WEB, wcard = globalThis.WORLD_RENDER_CARD;
   check(typeof wroll === "function" && typeof wcard === "function", "world.js: экспорты");
-  check(JSON.stringify(globalThis.WORLD_KINDS) === '["Локация","Событие","Ингредиент","Лут","Сектор","Рецепт"]', "world.js: список типов");
+  check(JSON.stringify(globalThis.WORLD_KINDS) === '["Локация","Событие","Ингредиент","Лут","Рецепт","Квест"]', "world.js: список типов");
   const RARS_W = ["Обычная", "Необычная", "Редкая", "Эпическая", "Легендарная"];
   let wCount = 0;
   for (const kind of globalThis.WORLD_KINDS) {
@@ -844,18 +844,28 @@ let artCount = 0, npcCount = 0, abCount = 0;
   }
   check(totCnt >= 10 && obCnt / Math.max(1, totCnt) < 0.4,
     "мир: предметов Обычной редкости < 40% (" + obCnt + "/" + totCnt + ")");
-  // ═══ v10.3: Сектор (гексы), Рецепт (крафт), день влияет на мир ═══
-  const sec = wroll({ kind: "Сектор", level: 20, rarity: "Редкая" });
-  check(sec.hexes.length === 7, "мир: сектор — 7 гексов");
-  check(sec.hexes[0].dir === "Ц" && ["СВ", "В", "ЮВ", "ЮЗ", "З", "СЗ"].every(d => sec.hexes.some(h => h.dir === d)),
-    "мир: гекс-цветок — центр + 6 направлений");
-  check(sec.hexes[0].level > sec.level, "мир: центр сектора горячее базового уровня");
-  check(sec.hexes.slice(1).every(h => h.link && h.link !== "центр сектора" && h.hook),
-    "мир: у гексов кольца есть путь и крючок");
-  const secH = wcard(sec);
-  check((secH.match(/<polygon/g) || []).length === 7 && secH.indexOf("<svg") !== -1, "мир: гекс-карта — SVG с 7 гексами");
-  check(secH.indexOf("Буклет сектора") !== -1, "мир: на карточке сектора кнопка буклета");
-  check(secH.indexOf("undefined") === -1 && secH.indexOf("NaN") === -1, "мир: SVG сектора без мусора");
+  // ═══ v10.4: Квест (крючок задания), 20 рецептов, призыв, сид в находки, фазы дня ═══
+  check(globalThis.WORLD_RECIPES.length === 20, "мир: в генераторе 20 рецептов");
+  const qst = wroll({ kind: "Квест", level: 20, rarity: "Редкая" });
+  check(qst.giver && qst.goal && qst.obstacle && qst.deadline && /ОР/.test(qst.reward),
+    "мир: квест — заказчик, задание, препятствие, срок, награда");
+  check(/ТН проверок 18/.test(qst.danger), "мир: ТН квеста не ниже 18");
+  const qstH = wcard(qst);
+  check(qstH.indexOf("👤 Заказчик") !== -1 && qstH.indexOf("🎯 Задание") !== -1 && qstH.indexOf("⏳ Срок") !== -1,
+    "мир: карточка квеста рендерится");
+  // призыв обитателей: структурные данные + кнопка на каждой строке
+  const locS = wroll({ kind: "Локация", level: 15, rarity: "Случайная" });
+  check(locS.inhabitants.every(x => ["beast", "zombie", "npc"].indexOf(x.kind) !== -1 && x.level >= 1 && x.name && x.role),
+    "мир: обитатель — структура (kind/level/name/role)");
+  const locSH = wcard(locS);
+  check((locSH.match(/summon-btn/g) || []).length === locS.inhabitants.length &&
+        locSH.indexOf("🎲 Призвать") !== -1,
+    "мир: у каждой строки обитателей кнопка «Призвать»");
+  // сид в находки: анти-повтор отключён под сидом — предметы байт-в-байт
+  const fA = WITH_SEED("сид-лут", function () { return wroll({ kind: "Лут", level: 20, rarity: "Случайная" }); });
+  const fB = WITH_SEED("сид-лут", function () { return wroll({ kind: "Лут", level: 20, rarity: "Случайная" }); });
+  check(fA.items.length >= 1 && JSON.stringify(fA.items) === JSON.stringify(fB.items),
+    "мир: находки лута воспроизводимы сидом");
   const rec2 = wroll({ kind: "Рецепт", level: 30, rarity: "Редкая" });
   check(rec2.ingredients.length >= 2 && rec2.ingredients.length <= 3, "мир: рецепт — 2–3 ингредиента");
   check(/ТН варки (18|20|22)/.test(rec2.danger), "мир: ТН варки не ниже 18");
@@ -876,7 +886,7 @@ let artCount = 0, npcCount = 0, abCount = 0;
   }
   check(sweepEarly === 0, "мир: облавы Системы не раньше 8-го дня");
   check(/ТН проверок 20/.test(wroll({ kind: "Локация", level: 30 }).danger), "мир: ТН 20 с 25-го уровня");
-  console.log("Мир: " + wCount + " генераций (Локации/События/Ингредиенты/Лут/Сектор/Рецепт) + фазы дня");
+  console.log("Мир: " + wCount + " генераций (Локации/События/Ингредиенты/Лут/Рецепт/Квест) + фазы дня + сид-находки");
 }
 
 // ═══════════════════ v10.1: вехи-эволюции зомби, одна веха NPC на порог, только к6/к10 ═══════════════════
@@ -985,7 +995,8 @@ let artCount = 0, npcCount = 0, abCount = 0;
       const loc = wroll({ kind: "Локация", level: 15, rarity: "Случайная" });
       check(/^[А-ЯЁ]/.test(loc.name), "v10.1: имя локации с заглавной: " + loc.name);
       check(loc.desc.length >= 80 && /^[А-ЯЁ]/.test(loc.desc), "v10.1: описание локации живое (3+ предложения)");
-      check(loc.inhabitants.every(x => /ур\. \d+, /.test(x)), "v10.1: обитатели с уровнем и ролью");
+      check(loc.inhabitants.every(x => x && typeof x === "object" && x.level >= 1 && x.name && x.role),
+        "v10.1: обитатели — структура с уровнем и ролью");
       // v10.1: в описании НЕТ чужих особенностей (фикс «сейф + грибы» из двух пулов)
       check(feats.every(f => f.label === loc.feature || loc.desc.indexOf(f.label) === -1),
         "v10.1: в описании нет особенностей из другого пула");
@@ -1013,13 +1024,16 @@ let artCount = 0, npcCount = 0, abCount = 0;
   check(JSON.stringify(s1.map(x => x.stats)) === JSON.stringify(s2.map(x => x.stats)) &&
         s1[0].stats.P !== s1[1].stats.P || s1[0].stats.D !== s1[1].stats.D,
     "v10.2: WITH_SEED_EACH — серия воспроизводима и не однотипна");
-  // 3) мир с сидом: имя, описание, день и обитатели воспроизводимы; находки
-  //    могут отличаться (анти-повторная память генератора предметов)
+  // 3) мир с сидом: имя, описание, день, обитатели И НАХОДКИ воспроизводимы
+  //    (v10.4: анти-повтор предметов отключён внутри WITH_SEED)
   const w1 = WITH_SEED("мир-сид", function () { return WORLD_ROLL_WEB({ kind: "Локация", level: 15, day: 10 }); });
   const w2 = WITH_SEED("мир-сид", function () { return WORLD_ROLL_WEB({ kind: "Локация", level: 15, day: 10 }); });
   check(w1.name === w2.name && w1.desc === w2.desc && w1.day === w2.day &&
         JSON.stringify(w1.inhabitants) === JSON.stringify(w2.inhabitants),
     "v10.2: сид — локация воспроизводима (имя, описание, день, обитатели)");
+  check(JSON.stringify(w1.items) === JSON.stringify(w2.items) &&
+        JSON.stringify(w1.loot) === JSON.stringify(w2.loot),
+    "v10.4: сид — находки воспроизводимы (анти-повтор отключён под сидом)");
   // 4) пустой сид — старое поведение (Math.random без перехвата)
   const orig = Math.random;
   let untouched = true;
@@ -1042,7 +1056,48 @@ let artCount = 0, npcCount = 0, abCount = 0;
   check(repN === 1, "v10.2: коллекция — replaceAll чистит битые записи (получено " + repN + ")");
   st2.clear();
   check(st2.all().length === 0, "v10.2: коллекция — очистка");
-  console.log("v10.2: сиды (зомби/серии/мир/пустой) и коллекция (add/remove/persist/replace) — проверено");
+  // v10.4: поиск и фильтры (чистая функция COLLECTION_FILTER)
+  const filt = globalThis.COLLECTION_FILTER;
+  const fItems = [
+    { tab: "world", name: "Поликлиника, затопленная", rarity: "Редкая", html: "<div></div>" },
+    { tab: "items", name: "Пёс-компаньон", rarity: "Обычная", html: "<div></div>" },
+    { tab: "zombie", name: "Зомби типа D", rarity: "", html: "<div></div>" }
+  ];
+  check(filt(fItems, { q: "поликл" }).length === 1, "v10.4: поиск по имени без учёта регистра");
+  check(filt(fItems, { tab: "items" }).length === 1 && filt(fItems, { rarity: "Редкая" }).length === 1,
+    "v10.4: фильтры по вкладке и по редкости");
+  check(filt(fItems, { q: "пёс", tab: "world" }).length === 0 && filt(fItems, {}).length === 3,
+    "v10.4: фильтры комбинируются, пустые ничего не отрезают");
+  check(filt(null, { q: "x" }).length === 0, "v10.4: фильтр на пустом/битом входе безопасен");
+  console.log("v10.2/v10.4: сиды (зомби/серии/мир/пустой) и коллекция (add/remove/persist/replace/фильтры) — проверено");
+}
+
+// ═══════════════════ v10.4: PWA (manifest, service worker, иконки) + панель коллекции ═══════════════════
+{
+  const fs = require("fs");
+  const ih = fs.readFileSync("index.html", "utf8");
+  check(ih.indexOf('rel="manifest"') !== -1 && ih.indexOf("serviceWorker") !== -1,
+    "v10.4: index.html подключает manifest и service worker");
+  check(ih.indexOf('id="page-collection"') !== -1 && ih.indexOf('id="collList"') !== -1 &&
+        ih.indexOf('id="collSearch"') !== -1 && ih.indexOf('id="collTabF"') !== -1 &&
+        ih.indexOf('id="collRarF"') !== -1 && ih.indexOf('id="btnCollPrint"') !== -1,
+    "v10.4: панель «Коллекция» собрана в разметке (поиск, фильтры, печать)");
+  check(ih.indexOf('value="Сектор"') === -1 && ih.indexOf('value="Квест"') !== -1,
+    "v10.4: селектор мира — Сектор убран, Квест добавлен");
+  const mf = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+  check(mf.name && mf.start_url === "./" && Array.isArray(mf.icons) && mf.icons.length >= 2,
+    "v10.4: manifest.json — имя, start_url, две иконки");
+  const sw = fs.readFileSync("sw.js", "utf8");
+  check(sw.indexOf("sr-gen-v10.4") !== -1, "v10.4: sw.js — версия кэша v10.4");
+  const urls = sw.match(/"\.\/[a-z0-9._-]+"/g) || [];
+  const missing = urls.map(function (u) { return u.slice(3, -1); }).filter(function (p) { return p && !fs.existsSync(p); });
+  check(missing.length === 0, "v10.4: все файлы precache существуют (" + urls.length + " шт.)" +
+    (missing.length ? " — нет: " + missing.join(", ") : ""));
+  ["icons/icon-192.png", "icons/icon-512.png"].forEach(function (p) {
+    const b = fs.readFileSync(p);
+    check(b.length > 500 && b[0] === 0x89 && b[1] === 0x50, "v10.4: иконка " + p + " — валидный PNG");
+  });
+  console.log("v10.4: PWA (manifest/sw/icons), панель коллекции, Квест, призыв, сид-находки — проверено");
 }
 
 // ═══════════════════ v10.2: день апокалипсиса, легендарные события, конкретный лут,

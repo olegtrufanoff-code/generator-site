@@ -26,18 +26,18 @@
 // карточками предметов; (9) предметов Обычной редкости в мире заметно меньше
 // (веса смещены вверх); (10) трансляции Системы убраны из генераций; (11)
 // особенности локаций прописаны подробно (2–3 предложения каждая).
-// v10.3 (план улучшений от 26.12): (12) ДЕНЬ ВЛИЯЕТ НА МИР — три фазы
-// (1–7 ранний: Система почти не мешает, события людей; 8–20 средний: дроны,
-// некрозаряды; 21+ поздний: запечатанные сектора, облавы чаще) — фазы
-// фильтруют пулы событий/состояний и перекашивают обитателей; (13) «Рецепт» —
-// крафт из 2–3 ингредиентов с процессом и эффектом; (14) «Сектор» —
-// ГЕКС-карта района (центр + 6 соседей: уровни, пути, крючки), SVG-карта
-// на карточке; (15) кнопка «🖨 Буклет сектора» — печать А4 по образцу
-// печати коллекции.
+// v10.3: (12) день влияет на мир — три фазы (1–7/8–20/21+), фильтрующие пулы;
+// (13) «Рецепт» — крафт из 2–3 ингредиентов.
+// v10.4 (пятая волна): (14) «Сектор» (гексы) убран по решению хозяина;
+// (15) рецептов теперь 20; (16) «Квест» — крючок задания (заказчик, задание,
+// препятствие, срок, награда, легендарный поворот); (17) обитатели локации —
+// структурные, у каждого кнопка «🎲 Призвать» (статблок разворачивается под
+// карточкой: зверь/зомби/NPC своими генераторами); находки (п.2) теперь
+// воспроизводимы сидом — анти-повтор предметов отключается внутри WITH_SEED.
 (function () {
   "use strict";
 
-  const KINDS = ["Локация", "Событие", "Ингредиент", "Лут", "Сектор", "Рецепт"];
+  const KINDS = ["Локация", "Событие", "Ингредиент", "Лут", "Рецепт", "Квест"];
   const RARS = ["Обычная", "Необычная", "Редкая", "Эпическая", "Легендарная"];
   const RAR_MULT = { "Обычная": 1, "Необычная": 1.5, "Редкая": 2.5, "Эпическая": 5, "Легендарная": 7.5 };
 
@@ -436,7 +436,47 @@
     { t: "Настой второго дыхания", gap: 2, ing: 3,
       d: "Тёмный концентрат с медным блеском: глоток бьёт в грудь жаром, и на один день усталость отступает полностью.",
       proc: "Выпаривать до третьей части объёма, помешивая против солнца. Проверка Мудрости ТН {tn}: провал — настой горький, эффект только на полдня.",
-      eff: "Сутки: один провал проверки за день можно перебросить; после — 1к6 урона усталости." }
+      eff: "Сутки: один провал проверки за день можно перебросить; после — 1к6 урона усталости." },
+    { t: "Отвар тихих ног", gap: 1, ing: 2,
+      d: "Мутный отвар с запахом мокрого мха: после него шаги перестают слышать даже охотничьи псы Системы.",
+      proc: "Варить на углях без кипения, снимая пену. Проверка Выживания ТН {tn}: провал — отвар хрустит в суставах, скрытность падает.",
+      eff: "Час: +2 к проверкам Скрытности; при провале варки — −1 вместо бонуса." },
+    { t: "Патч-стимулятор", gap: 1, ing: 2,
+      d: "Тугая повязка с ампулой в застёжке: при защёлкивании жжёт под кожей, как капля кипятка, но усталость отступает.",
+      proc: "Смешать срезы с воском и залить в ампулу. Проверка Ловкости ТН {tn}: провал — ампула с воздухом, эффект слабый.",
+      eff: "Снимает усталость и даёт +1к6 Выносливости сразу; через час — −1 на час." },
+    { t: "Мазь от марева", gap: 1, ing: 3,
+      d: "Серая паста без запаха: намазанные ею скулы будто размываются, сканеры читают носителя как «не опознано».",
+      proc: "Растереть в холодной воде до белизны. Проверка Интеллекта ТН {tn}: провал — паста ложится пятнами, слепит на минуту.",
+      eff: "30 минут: обзорные дроны не распознают группу; после — след смывается." },
+    { t: "Огнебой", gap: 1, ing: 2,
+      d: "Бутылка с мутной смесью и тряпкой-фитилём: при горении ревёт, как форсунка, и оставляет липкое пламя.",
+      proc: "Залить срезы горючим и отстоять сутки. Проверка Ловкости ТН {tn} при броске: провал — бутылка бьёт у ног.",
+      eff: "Расходник: конус огня на 1к10 урона; поджог тлеть 2 раунда." },
+    { t: "Настой чутких ушей", gap: 1, ing: 2,
+      d: "Прозрачный отвар с плёнкой на поверхности: после него слышно, как в трёх домах открывается дверь.",
+      proc: "Настаивать в тишине ровно час. Проверка Мудрости ТН {tn}: провал — уши звенят, эффект не приходит.",
+      eff: "Час: +2 к проверкам Восприятия; громкие звуки оглушают при провале Стойкости." },
+    { t: "Клей-паутина", gap: 1, ing: 2,
+      d: "Тягучая белая масса в тюбике: при контакте с воздухом твердеет, как застывшая паутина, и рвётся только с мясом.",
+      proc: "Смешать срезы с толчёным мелом. Проверка Ловкости ТН {tn}: провал — тюбик засорён, хватает на один шов.",
+      eff: "Запечатать дверь/пролом на час: вскрытие — Стойкость ТН 20." },
+    { t: "Эликсир мёртвой воды", gap: 1, ing: 3,
+      d: "Холодная жидкость с запахом старого льда: пьющий замирает так, что даже мёртвые проходят мимо.",
+      proc: "Развести в трёх флягах воды и пить залпом. Проверка Стойкости ТН {tn}: провал — дрожь выдаёт живого раньше времени.",
+      eff: "10 минут: зомби читают носителя как мёртвого; после — рвота (−1 раунд)." },
+    { t: "Панцирь-кокон", gap: 1, ing: 2,
+      d: "Гибкий наплечник из затвердевшей смолы: под ним тело как в скорлупе — тесно, но выстоять можно.",
+      proc: "Слоями наносить смолу и сушить у костра. Проверка Ловкости ТН {tn}: провал — кокон трескается при первом же ударе.",
+      eff: "Сутки: первый полученный удар за день — половина урона." },
+    { t: "Дым-морок", gap: 1, ing: 3,
+      d: "Сухая смесь в мешочке: при броске дым не рассеивается, а складывается в силуэты, которые бегут сами.",
+      proc: "Растереть смесь с пеплом. Проверка Интеллекта ТН {tn}: провал — дым просто воняет и демаскирует.",
+      eff: "Расходник: силуэты закрывают группу 1 раунд — дроны теряют цель." },
+    { t: "Восстановитель связок", gap: 1, ing: 2,
+      d: "Густой сироп с горчинкой: суставы после него гнутся как новые, и рваные связки затягиваются на глазах.",
+      proc: "Выпарить до вязкости и остудить в тени. Проверка Мудрости ТН {tn}: провал — сироп слабый, действие полдня.",
+      eff: "Сутки: Атлетика без штрафа от травм; +1к6 к рывкам и прыжкам." }
   ];
 
   function rollRecipe(opts) {
@@ -530,7 +570,9 @@
     const ph = dayPhase(day);
     // обитатели: 1–3 строки — звери/зомби/NPC уровня места, у каждого РОЛЬ.
     // v10.3: расклад зависит от фазы дня — в раннем апокалипсисе больше
-    // зверей и живых людей, в позднем мёртвые вытесняют остальных
+    // зверей и живых людей, в позднем мёртвые вытесняют остальных.
+    // v10.4 (п.6): обитатель — СТРУКТУРА (kind/level/zl/name/role), на карточке
+    // у каждой строки кнопка «🎲 Призвать» — статблок своим генератором
     const inhabitants = [];
     const n = rnd(1, 3);
     const beastP = ph === 0 ? 0.55 : (ph === 1 ? 0.4 : 0.25);
@@ -538,12 +580,12 @@
     for (let i = 0; i < n; i++) {
       const kindRoll = Math.random();
       const lvl2 = Math.max(1, level + rnd(-3, 3));
-      const role = " — ур. " + lvl2 + ", " + pick(LOC_ROLES);
-      if (kindRoll < beastP) inhabitants.push("Зверь «" + pick(SPECIES) + "»" + role);
+      const role = pick(LOC_ROLES);
+      if (kindRoll < beastP) inhabitants.push({ kind: "beast", zl: "", level: lvl2, name: "Зверь «" + pick(SPECIES) + "»", role: role });
       else if (kindRoll < beastP + zombP) {
         const L = pick(["P", "D", "I", "H", "S", "V", "E", "N"]);
-        inhabitants.push("Зомби типа " + L + " («" + ZOMBIE_TAGS[L] + "»)" + role);
-      } else inhabitants.push("NPC (" + pick(["Магический", "Технологический", "Генетический"]) + " путь)" + role);
+        inhabitants.push({ kind: "zombie", zl: L, level: lvl2, name: "Зомби типа " + L + " («" + ZOMBIE_TAGS[L] + "»)", role: role });
+      } else inhabitants.push({ kind: "npc", zl: "", level: lvl2, name: "NPC (" + pick(["Магический", "Технологический", "Генетический"]) + " путь)", role: role });
     }
     const typeRec = pick(LOC_TYPES);
     // v10.3: Система запечатывает сектора только со второй недели
@@ -617,8 +659,8 @@
     if (kind === "Локация") return rollLocation(opts);
     if (kind === "Событие") return rollEvent(opts);
     if (kind === "Ингредиент") return rollIngredient(opts);
-    if (kind === "Сектор") return rollSector(opts);
     if (kind === "Рецепт") return rollRecipe(opts);
+    if (kind === "Квест") return rollQuest(opts);
     const rr = rollRarity(opts && opts.rarity);
     const level = clampLvl(opts && opts.level);
     const lt = rollLootRow(level, RAR_MULT[rr.rarity]);
@@ -631,111 +673,70 @@
     };
   }
 
-  // ── СЕКТОР (v10.3, пункт 8 плана улучшений): гекс-карта района ──
-  // «Цветок» из 7 гексов: центр (горячее всех) + 6 соседей по направлениям.
-  // У каждого гекса — имя, уровень и путь к центру; у кольца — крючок.
-  const SECTOR_NAMES = [
-    "Сектор Ржавых башен", "Сектор Гнилых теплиц", "Сектор Сухих фонтанов",
-    "Сектор Погашенных окон", "Сектор Треснувших мостов", "Сектор Семи труб",
-    "Сектор Бумажных стен", "Сектор Далёкого гудка", "Сектор Стеклянного дождя",
-    "Сектор Полусонных светофоров", "Сектор Последнего подъезда", "Сектор Чёрных беседок"
+  // ── КВЕСТ (v10.4, п.7): крючок задания для партии ──
+  // Заказчик + задание + препятствие + срок + награда; ТН и ОР — по уровню.
+  const QUEST_GIVERS = [
+    "Учитель подпольной школы", "Бригадир ремонтной бригады", "Диспетчер радиостанции «Огонёк»",
+    "Старик с привязной тележкой", "Медсестра карантинного поста", "Координатор мародёров",
+    "Голос из трансляции Системы", "Ребёнок с блокнотом карт", "Повар столовой-убежища",
+    "Смотритель водокачки", "Дезинфектор в ватном костюме", "Женщина с ожогом от некрозаряда"
   ];
-  // порядок направлений = порядок отрисовки (index → смещение в sectorSvg)
-  const HEX_DIRS = ["СВ", "В", "ЮВ", "ЮЗ", "З", "СЗ"];
-  const HEX_LINKS = [
-    "туннель метро", "пролом в стене", "канализационный коллектор", "эстакада сверху",
-    "служебный переход", "затопленный ствол", "разобранные пути", "мост через провал"
+  const QUESTS = [
+    { t: "Тихая доставка", d: "достать чертёж узла связи из затопленной техчасти" },
+    { t: "Человек под завалом", d: "вытащить живого из-под обвала склада до следующего дождя" },
+    { t: "Контейнер через стаю", d: "доставить контейнер с дозами через перегоны стаи" },
+    { t: "Пропавшая группа", d: "найти разведгруппу, не вернувшуюся из поликлиники" },
+    { t: "Гаси маяк", d: "выключить маяк, который собирает зверей со всего района" },
+    { t: "Запись с натуры", d: "снять показания аномалии живьём и вернуться с данными" },
+    { t: "Обмен на антидот", d: "выменять медицинский ящик на антидот у дальнего поста" },
+    { t: "Три метки", d: "собрать три метки сбитых дронов для мастера-кустаря" },
+    { t: "Чистый водозабор", d: "вычистить гнездо из водозабора и запустить подачу" },
+    { t: "Караван", d: "провести телегу с припасами через заваленный переезд" },
+    { t: "Украденный генератор", d: "вернуть генератор, который соседний лагерь увёл ночью" },
+    { t: "Доказательство", d: "сфотографировать эволюционировавшего зомби и донести плёнку" }
   ];
-  const HEX_HOOKS = [
-    "Отсюда доносится ровный ритмичный стук — как будто кто-то колотит по трубе.",
-    "На стенах свежие меловые метки: кто-то считает дни.",
-    "Свет в гексе мигает в такт шагам группы.",
-    "Пахнет озоном и кровью одновременно.",
-    "Видны следы недавнего лагеря — угли ещё тёплые.",
-    "Все окна заколочены изнутри.",
-    "Снаружи висит объявление Системы с обведённым красным текстом.",
-    "У входа остывает кострище, и рядом — чей-то рассыпанный скарб."
+  const QUEST_OBSTACLES = [
+    "путь перекрыт облавой Системы",
+    "на месте уже работает другая группа — мародёры с проводами",
+    "стихия перегородила маршрут, и воздух гудит",
+    "цель охраняет эволюционировавший зомби с метками",
+    "время против группы: дождь начнётся в течение дня",
+    "сведущий NPC лжёт о маршруте — и сам идёт за наградой",
+    "перекупщик уже выкупил нужную деталь и залег на дно",
+    "место запечатано дронами до прихода техники",
+    "туда уже ушла другая группа — и не вернулась",
+    "местный лидер требует плату вперёд, а склад пуст"
+  ];
+  const QUEST_DEADLINES = [
+    "до заката", "до следующего кислотного дождя", "за два дня",
+    "до прихода облавы", "пока трансляция не сменилась", "до конца недели"
+  ];
+  const QUEST_TWISTS = [
+    "Заказчик — лазутчик Системы: награда приманка, а след уже затёрт.",
+    "Цель уже у другой группы: они не знают, ЧТО у них в руках.",
+    "Препятствие на месте оказывается живым — и говорит.",
+    "Срок был не про работу: к дедлайну на место придёт волна."
   ];
 
-  function rollSector(opts) {
+  function rollQuest(opts) {
     const rr = rollRarity(opts && opts.rarity);
     const rarity = rr.rarity, mult = RAR_MULT[rarity];
     const level = clampLvl(opts && opts.level);
     const day = apocDay(opts);
     const tn = tnFor(level);
     const ph = dayPhase(day);
-    const els = elementsList();
-    const element = pick(els);
-    const centerLevel = Math.min(100, level + rnd(1, 3));
-    // v10.3: Система запечатывает сектора только со второй недели
-    const statesOk = day >= 14 ? LOC_STATES :
-      LOC_STATES.filter(function (s) { return s["м"] !== "запечатанный Системой"; });
-    const hexes = [{ dir: "Ц", name: locName(pick(LOC_TYPES), pick(statesOk)), level: centerLevel, link: "центр сектора", hook: "" }];
-    const usedHooks = [], usedLinks = [];
-    HEX_DIRS.forEach(function (d) {
-      const hl = Math.max(1, Math.min(100, level + rnd(-2, 2)));
-      let hook = pick(HEX_HOOKS);
-      let g = 0;
-      while (usedHooks.indexOf(hook) !== -1 && g < 8) { hook = pick(HEX_HOOKS); g++; }
-      usedHooks.push(hook);
-      let link = pick(HEX_LINKS);
-      g = 0;
-      while (usedLinks.indexOf(link) !== -1 && g < 8) { link = pick(HEX_LINKS); g++; }
-      usedLinks.push(link);
-      hexes.push({ dir: d, name: locName(pick(LOC_TYPES), pick(statesOk)), level: hl, link: link, hook: hook });
-    });
+    const q = pick(QUESTS);
     return {
-      kind: "Сектор", name: pick(SECTOR_NAMES), rarity: rarity, level: level, mult: mult,
-      element: element,
+      kind: "Квест", name: "Квест «" + q.t + "»", rarity: rarity, level: level, mult: mult,
       day: day,
-      hexes: hexes,
-      desc: "Район из семи зон вокруг узлового центра: чем ближе к центру, тем жарче — по уровню, плотности обитателей и вниманию Системы.",
-      danger: "центр ур. " + centerLevel + " • ТН проверок " + tn + " • награда: " + Math.max(1, Math.round(level * mult)) + " ОР • день апокалипсиса " + day + " • " + PHASE_NAMES[ph]
+      giver: pick(QUEST_GIVERS),
+      goal: q.d,
+      obstacle: pick(QUEST_OBSTACLES),
+      deadline: pick(QUEST_DEADLINES),
+      twist: rarity === "Легендарная" ? pick(QUEST_TWISTS) : "",
+      reward: Math.max(1, Math.round(level * mult)) + " ОР" + concreteReward("предмет и ингредиент", level),
+      danger: "уровень квеста " + level + " • ТН проверок " + tn + " • награда: " + Math.max(1, Math.round(level * mult)) + " ОР • день апокалипсиса " + day + " • " + PHASE_NAMES[ph]
     };
-  }
-
-  // v10.3: SVG-гекс-карта (все стили атрибутами — html2canvas сериализует
-  // inline-SVG без CSS страницы, поэтому никаких классов внутри)
-  function rarityHex(rarity) {
-    return { "Обычная": "#7e7e8e", "Необычная": "#2e7d32", "Редкая": "#0288d1",
-             "Эпическая": "#8e24aa", "Легендарная": "#e65100" }[rarity] || "#7e7e8e";
-  }
-  function hexFill(lvl, base) {
-    const d = lvl - base;
-    return d >= 2 ? "#f3e8fd" : (d >= 0 ? "#e1f5fe" : (d >= -2 ? "#e8f5e9" : "#e4e4e9"));
-  }
-  function hexPts(cx, cy, R) {
-    const p = [];
-    for (let k = 0; k < 6; k++) {
-      const a = (Math.PI / 180) * (-90 + 60 * k);
-      p.push((cx + R * Math.cos(a)).toFixed(1) + "," + (cy + R * Math.sin(a)).toFixed(1));
-    }
-    return p.join(" ");
-  }
-  function sectorSvg(rec) {
-    const R = 46, DXY = [[39.8, -69], [79.7, 0], [39.8, 69], [-39.8, 69], [-79.7, 0], [-39.8, -69]];
-    const base = rec.level;
-    const main = rarityHex(rec.rarity);
-    let s = '<svg class="sector-map" viewBox="0 0 300 290" role="img" aria-label="Гекс-карта сектора" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:440px;display:block;margin:8px auto 2px">';
-    rec.hexes.forEach(function (hx, i) {
-      const cx = 150 + (i === 0 ? 0 : DXY[i - 1][0]);
-      const cy = 145 + (i === 0 ? 0 : DXY[i - 1][1]);
-      const isC = i === 0;
-      const fill = isC ? main : hexFill(hx.level, base);
-      const txt = isC ? "#ffffff" : "#4e4e5a";
-      s += '<polygon points="' + hexPts(cx, cy, R) + '" fill="' + fill + '" stroke="#5e5e6e" stroke-width="1.5"/>';
-      s += '<text x="' + cx + '" y="' + (cy - 26) + '" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="bold" fill="' + txt + '">' + esc(hx.dir) + '</text>';
-      // имя — до двух строк: до запятой тип, после — состояние
-      const lines = String(hx.name).split(/\s*,\s*/).slice(0, 2);
-      lines.forEach(function (ln, li) {
-        const fs = ln.length > 13 ? 8.5 : 10;
-        const dy = lines.length === 2 ? (li === 0 ? -7 : 6) : 0;
-        s += '<text x="' + cx + '" y="' + (cy + dy) + '" text-anchor="middle" font-family="sans-serif" font-size="' + fs + '" fill="' + txt + '">' + esc(cap(ln)) + '</text>';
-      });
-      s += '<text x="' + cx + '" y="' + (cy + 27) + '" text-anchor="middle" font-family="sans-serif" font-size="9" font-style="italic" fill="' + txt + '">ур. ' + hx.level + '</text>';
-    });
-    s += '</svg>';
-    return s;
   }
 
   // ---------- РЕНДЕР КАРТОЧКИ (единый стиль) ----------
@@ -769,7 +770,13 @@
       h += '<div class="abilities"' + CE + '><b>' + esc(rec.feature) + '.</b>' +
         (rec.featureDetail ? " " + esc(rec.featureDetail) : "") + '</div>';
       h += '<div class="section-title">👥 Обитатели</div>';
-      h += '<div class="abilities"' + CE + '>' + rec.inhabitants.map(function (x) { return "• " + esc(x); }).join("<br>") + '</div>';
+      h += '<div class="abilities"' + CE + '>' + rec.inhabitants.map(function (x) {
+        return "• " + esc(x.name) + " — ур. " + x.level + ", " + esc(x.role);
+      }).join("<br>") + '</div>';
+      // v10.4 (п.6): призыв обитателя в один клик — статблок своим генератором
+      h += '<div class="summon-row">' + rec.inhabitants.map(function (x) {
+        return '<button class="summon-btn" type="button" data-kind="' + x.kind + '" data-level="' + x.level + '" data-zl="' + esc(x.zl || "") + '">🎲 Призвать: ' + esc(x.name) + ' (ур. ' + x.level + ')</button>';
+      }).join("") + '</div>';
       // v10.2, вторая волна: находки — бытовой хабар/ингредиент текстом;
       // системные предметы выводятся КАРТОЧКАМИ ПРЕДМЕТОВ под карточкой
       h += '<div class="section-title">💰 Находки (хабар)</div>';
@@ -795,17 +802,23 @@
       h += '<div class="abilities"' + CE + '>' + esc(rec.mechanic) + '</div>';
       h += '<div class="section-title">✨ Эффект</div>';
       h += '<div class="abilities"' + CE + '>' + esc(rec.effect) + '</div>';
-    } else if (rec.kind === "Сектор") {
-      // v10.3: гекс-карта + список гексов (пути и крючки)
-      h += sectorSvg(rec);
-      h += '<div class="section-title">🗺 Гексы сектора</div>';
-      h += '<div class="abilities"' + CE + '>' + rec.hexes.map(function (hx) {
-        return "• <b>" + esc(hx.dir) + ":</b> " + esc(hx.name) + " — ур. " + hx.level +
-          (hx.link === "центр сектора" ? " • узловой центр" : " • путь: " + esc(hx.link)) +
-          (hx.hook ? ". " + esc(hx.hook) : "");
-      }).join("<br>") + '</div>';
-      h += '<div class="section-title">📖 Что за место</div>';
-      h += '<div class="ic-desc"' + CE + '>«' + esc(rec.desc) + '»</div>';
+    } else if (rec.kind === "Квест") {
+      // v10.4 (п.7): крючок задания
+      if (rec.rarity === "Легендарная") h += '<div class="ic-rar" style="margin-top:8px">★ ЛЕГЕНДАРНЫЙ КВЕСТ</div>';
+      h += '<div class="section-title">👤 Заказчик</div>';
+      h += '<div class="abilities"' + CE + '>' + esc(rec.giver) + '</div>';
+      h += '<div class="section-title">🎯 Задание</div>';
+      h += '<div class="abilities"' + CE + '>' + esc(cap(rec.goal)) + '.</div>';
+      h += '<div class="section-title">⚔ Препятствие</div>';
+      h += '<div class="abilities"' + CE + '>' + esc(cap(rec.obstacle)) + '.</div>';
+      h += '<div class="section-title">⏳ Срок</div>';
+      h += '<div class="abilities"' + CE + '>' + esc(rec.deadline) + '</div>';
+      h += '<div class="section-title">🎁 Награда</div>';
+      h += '<div class="abilities"' + CE + '>' + esc(rec.reward) + '</div>';
+      if (rec.twist) {
+        h += '<div class="section-title">🔥 Легендарный поворот</div>';
+        h += '<div class="abilities"' + CE + '>' + esc(rec.twist) + '</div>';
+      }
     } else if (rec.kind === "Ингредиент") {
       h += '<div class="ic-desc"' + CE + '>' + esc(rec.source) + '</div>';
       if (rec.desc) {
@@ -819,8 +832,7 @@
         return "• <b>" + esc(x[0]) + ":</b> " + esc(x[1]) + (x[2] ? ' <i class="ic-ab-rar">(' + esc(x[2]) + ')</i>' : "");
       }).join("<br>") + '</div>';
     }
-    h += '<button class="ic-col npc2-dl-btn" type="button" title="В коллекцию">★</button><button class="ic-png" type="button">📷 Скачать PNG</button>' +
-      (rec.kind === "Сектор" ? '<button class="ic-booklet" type="button">🖨 Буклет сектора</button>' : '');
+    h += '<button class="ic-col npc2-dl-btn" type="button" title="В коллекцию">★</button><button class="ic-png" type="button">📷 Скачать PNG</button>';
     h += '</div>';
     // v10.2, вторая волна (правка хозяина «если находки системные — выдавать
     // их карточками предметов»): системные находки локации/лута рендерятся
@@ -900,42 +912,38 @@
       if (elCard) elCard.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
-    // v10.3 (пункт 9 плана улучшений): «🖨 Буклет сектора» — печать А4.
-    // По образцу печати коллекции: новое окно + стили страницы + карточка
-    // сектора без кнопок, по одной на лист.
-    function printSectorBooklet(cardEl) {
-      if (!cardEl) return;
-      const clone = cardEl.cloneNode(true);
-      const bs = clone.querySelectorAll("button");
-      for (let i = 0; i < bs.length; i++) { if (bs[i].parentNode) bs[i].parentNode.removeChild(bs[i]); }
-      const w = window.open("", "_blank");
-      if (!w) {
-        if (elStatus) elStatus.textContent = "Окно печати заблокировано браузером — разрешите всплывающие окна.";
+    // v10.4 (п.6): «🎲 Призвать» — статблок обитателя разворачивается под
+    // карточкой локации. Зверь/зомби/NPC вызываются СВОИМИ генераторами
+    // (beast.js / app.js / npc.js) и вставляются как обычные карточки.
+    function summonInhabitant(btn) {
+      const kind = btn.getAttribute("data-kind") || "";
+      const lvl = Math.max(1, Math.min(100, parseInt(btn.getAttribute("data-level"), 10) || 1));
+      let html = "";
+      try {
+        if (kind === "beast" && typeof globalThis.BEAST_ROLL_WEB === "function" && typeof globalThis.BEAST_RENDER_CARD === "function") {
+          html = globalThis.BEAST_RENDER_CARD(globalThis.BEAST_ROLL_WEB({ level: lvl, rarity: "Случайная" }));
+        } else if (kind === "zombie" && typeof globalThis.ZOMBIE_ROLL_WEB === "function" && typeof globalThis.ZOMBIE_RENDER_CARD === "function") {
+          html = globalThis.ZOMBIE_RENDER_CARD(globalThis.ZOMBIE_ROLL_WEB({ level: lvl, rarity: "Случайная", code: "" }));
+        } else if (kind === "npc" && typeof globalThis.NPC_GENERATE_WEB === "function" && typeof globalThis.NPC_RENDER_CARD === "function") {
+          html = globalThis.NPC_RENDER_CARD(globalThis.NPC_GENERATE_WEB({ level: String(lvl), path: "", cls: "", specRarity: "Случайная", equipRarity: "Случайная" }));
+        }
+      } catch (eS) { html = ""; }
+      const cardEl = btn.closest(".zcard");
+      if (!html || !cardEl) {
+        if (elStatus) elStatus.textContent = "Призыв не удался — генератор «" + kind + "» не загрузился.";
         return;
       }
-      let styles = "";
-      try {
-        document.querySelectorAll("style").forEach(function (s) { styles += "<style>" + s.textContent + "</style>"; });
-      } catch (eSt) {}
-      w.document.write('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">' +
-        '<title>Буклет сектора — Система Развития</title>' + styles +
-        '<style>body { margin:0; background:#fff; }' +
-        '.booklet-page { page-break-after: always; break-after: page; padding: 12px; }' +
-        '.booklet-page button { display:none !important; }' +
-        '@media print { .booklet-page { page-break-after: always; } }</style></head><body>' +
-        '<div class="booklet-page">' + clone.outerHTML + '</div></body></html>');
-      w.document.close();
-      setTimeout(function () { try { w.focus(); w.print(); } catch (eP) {} }, 400);
-      if (elStatus) elStatus.textContent = "Буклет сектора готов к печати (А4).";
+      cardEl.insertAdjacentHTML("afterend", '<div class="summon-slot">' + html + '</div>');
+      if (elStatus) elStatus.textContent = "Обитатель призван: " + kind + ", ур. " + lvl + ".";
     }
 
     // PNG — как у всех вкладок (html2canvas по карточке)
     if (elCard) elCard.addEventListener("click", function (ev) {
       const t = ev.target;
       if (!t || !t.closest) return;
-      // v10.3: кнопка буклета — прежде PNG-обработчика
-      const bb = t.closest("button.ic-booklet");
-      if (bb) { printSectorBooklet(bb.closest(".zcard")); return; }
+      // v10.4: призыв обитателя — прежде PNG-обработчика
+      const sb = t.closest("button.summon-btn");
+      if (sb) { summonInhabitant(sb); return; }
       if (!t.closest("button.ic-png")) return;
       if (typeof window.html2canvas === "undefined") {
         if (elStatus) elStatus.textContent = "html2canvas не загрузился — проверь сеть.";
@@ -961,4 +969,5 @@
   globalThis.WORLD_ROLL_WEB = rollWorld;
   globalThis.WORLD_RENDER_CARD = renderCard;
   globalThis.WORLD_LOC_FEATURES = LOC_FEATURES; // v10.1: для тестов (особенность не противоречит описанию)
+  globalThis.WORLD_RECIPES = RECIPES; // v10.4: для тестов (20 рецептов)
 })();

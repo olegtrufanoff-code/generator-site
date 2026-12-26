@@ -156,14 +156,23 @@
   .ic-combat { font-size: 1rem; font-weight: bold; color: #b58900; margin: 6px 0; }
   .ic-stats { font-size: .8rem; color: #5e5e6e; margin: 2px 0 8px; line-height: 1.35; font-weight: normal; }
   .ic-char { font-size: .9rem; color: #121214; margin-top: 8px; font-weight: bold; }
-  .ic-png, .ic-booklet {
+  .ic-png {
     display: block; width: 100%; margin-top: 15px;
     background: var(--rarity-bg); color: var(--rarity-text-color);
     border: 1px solid var(--rarity-color); border-radius: 6px; padding: 10px;
     font-size: .85rem; font-weight: bold; cursor: pointer; font-family: inherit; text-align: center;
   }
-  .ic-png:hover, .ic-booklet:hover { filter: brightness(.97); }
-  .ic-png:disabled, .ic-booklet:disabled { opacity: .6; cursor: wait; }
+  .ic-png:hover { filter: brightness(.97); }
+  .ic-png:disabled { opacity: .6; cursor: wait; }
+  /* v10.4: призыв обитателя локации (строки под секцией «👥 Обитатели») */
+  .summon-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .summon-btn {
+    background: var(--rarity-bg); color: var(--rarity-text-color);
+    border: 1px solid var(--rarity-color); border-radius: 6px; padding: 7px 10px;
+    font-size: .8rem; font-weight: bold; cursor: pointer; font-family: inherit;
+  }
+  .summon-btn:hover { filter: brightness(.97); }
+  .summon-slot { margin-top: 12px; }
 
   /* ---------- v9.5: каждая строка карточки редактируется (contenteditable) ---------- */
   .zcard [contenteditable="true"] { outline: none; cursor: text; }
@@ -330,6 +339,9 @@
     .tab { padding: 8px 12px; font-size: 13px; }
   }
 </style>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#18181b">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>
 <body>
 <div class="wrap">
@@ -700,8 +712,8 @@
           <option value="Событие">Событие</option>
           <option value="Ингредиент">Ингредиент</option>
           <option value="Лут">Лут</option>
-          <option value="Сектор">🗺 Сектор (гексы)</option>
           <option value="Рецепт">⚗ Рецепт</option>
+          <option value="Квест">🎯 Квест</option>
         </select>
       </div>
       <div class="field">
@@ -748,6 +760,38 @@
         <li>Любая строка карточки правится кликом прямо на странице.</li>
         <li>Кнопка PNG у карточки сохраняет картинку без кнопок и служебных плашек.</li>
       </ul>
+    </div>
+  </section>
+
+  <!-- ================= ВКЛАДКА: КОЛЛЕКЦИЯ (v10.4: полноценная панель) ================= -->
+  <section class="tabpage" id="page-collection">
+    <p class="tab-note">Всё, что вы отметили «★» на карточках: поиск, фильтры, JSON и печать буклетом.</p>
+    <div class="panel" style="margin-top:0">
+      <div class="coll-controls" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div class="field" style="flex:2 1 180px">
+          <label for="collSearch">Поиск по имени</label>
+          <input id="collSearch" type="text" placeholder="например, «поликлиника»">
+        </div>
+        <div class="field" style="flex:1 1 130px">
+          <label for="collTabF">Вкладка</label>
+          <select id="collTabF"><option value="">Все вкладки</option></select>
+        </div>
+        <div class="field" style="flex:1 1 130px">
+          <label for="collRarF">Редкость</label>
+          <select id="collRarF"><option value="">Все редкости</option></select>
+        </div>
+      </div>
+      <p id="collCount" class="tab-note">В коллекции: 0 (максимум 200)</p>
+      <div id="collList"></div>
+      <div id="collPreview" hidden></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+        <button class="go" id="btnCollExport">📤 Экспорт JSON</button>
+        <button class="go" id="btnCollImport">📥 Импорт JSON</button>
+        <button class="go" id="btnCollPrint">🖨 Печать буклета</button>
+        <button class="go" id="btnCollClear">🗑 Очистить</button>
+      </div>
+      <textarea id="collJson" hidden style="width:100%;min-height:120px;margin-top:10px;font-family:monospace;font-size:.8rem"></textarea>
+      <p id="collStatus" class="tab-note"></p>
     </div>
   </section>
 
@@ -815,6 +859,16 @@
 <script src="ability.js"></script>
 <script src="world.js"></script>
 <script src="collection.js"></script>
+<script>
+  // v10.4: PWA — офлайн-режим. Service worker кэширует все локальные файлы
+  // и html2canvas с CDN; относительный путь работает и на GitHub Pages
+  // из подкаталога, и при локальном запуске.
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    });
+  }
+</script>
 <script>
   // Переключение вкладок-листов + хэш в адресе (#zombie, #beast, ...)
   (function () {
