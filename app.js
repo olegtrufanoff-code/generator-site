@@ -170,11 +170,13 @@
     // v8.61: множитель бьёт ВСЁ, что входит в характеристику
     for (let l of ZOMBIE_LETTERS_LIST) stats[l] = Math.round(stats[l] * ZOMBIE_STAT_MULT[l]);
 
-    // v9.7: Мудрость (W) и Харизма (C) — вне буквенного кода: уровнем и буквами
-    // НЕ качаются, значения всегда низкие (3–5, мод. −2…−1). Мертвец глуп и
-    // неприятен независимо от того, насколько сильна его рука.
-    stats.W = 3 + Math.floor(Math.random() * 3);
-    stats.C = 3 + Math.floor(Math.random() * 3);
+    // v10.2: Интеллект, Мудрость и Харизма — всегда нули (правка хозяина):
+    // мертвец без сознания — три «духовных» стата не качаются ни буквенным
+    // кодом, ни уровнем (мод. −2). Инициатива у зомби считается по
+    // Ловкости/Восприятию, Некроэнергия (Н) остаётся рабочим статом.
+    stats.I = 0;
+    stats.W = 0;
+    stats.C = 0;
 
     function getMod(val) { return Math.floor((val - 10) / 5); }
     const modP = getMod(stats.P), modD = getMod(stats.D), modI = getMod(stats.I);
@@ -311,8 +313,8 @@
       ["Пассивное восприятие:", zombiePassivePerc],
       ["Иммунитеты:", "урон ядом; некротический урон; состояние «отравление»"],
       ["Заражение (TN):", infectionSS + " (18 + мод. Некроэнергии)"],
-      ["Мудрость:", stats.W + " (мод. " + modW + ") — не качается"],
-      ["Харизма:", stats.C + " (мод. " + modC + ") — не качается"],
+      ["Мудрость:", stats.W + " (мод. " + modW + ") — всегда 0"],
+      ["Харизма:", stats.C + " (мод. " + modC + ") — всегда 0"],
       ["Пул Некроэнергии (Н):", necroPool],
       ["Пул Выносливости (Е):", stamPool],
       ["Навыки:", zombieSkillsStr],
@@ -461,7 +463,7 @@
           : "") +
         '<div class="section-title">☠ Способности</div>' + abBlocks +
         '<div class="npc2-xp"' + CE + '>💎 Награда: ~' + d.xpReward + ' опыта (' + d.rarityCoeff + ')' + d.pearlCardStr + '</div>' +
-        '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>' +
+        '<div class="npc2-btns"><button class="ic-col npc2-dl-btn" type="button" title="В коллекцию">★</button><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>' +
       '</div>';
   }
 
@@ -485,7 +487,8 @@
     }
 
     function generate() {
-      const d = rollWeb(readForm());
+      // v10.2: генерация с сидом из шапки (пусто = честный случайный ролл)
+      const d = WITH_SEED(SEED_CURRENT(), function () { return rollWeb(readForm()); });
       elCard.innerHTML = renderCard(d);
       elCard.dataset.zname = d.zombieName.replace(/["'«»]/g, "");
       elStatus.textContent = "";

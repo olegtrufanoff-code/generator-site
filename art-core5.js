@@ -298,9 +298,15 @@ function _pickAbilityForArtifact(path, artifactRarity, themes, exactOnly, baseIn
 
     // v9.7: доменное вето по базе (если передана) — строка-конфликт отсекается
     var bansInfo = baseInfo ? _baseDomainBans(baseInfo) : [];
+    // v10.2: украшения не «бьют в ближнем бою» (правка хозяина: браслет с
+    // «Круговым ударом» нелогичен) — у Амулетов/Браслетов/Колец/Серёг
+    // оружейные боевые атаки заменяются иными строками листа
+    var jewelSlot = !!(baseInfo && /амулет|браслет|кольц|серьг/i.test(String(baseInfo.slot || "")));
+    var meleeRe = /атаку ближнего боя|ближнего боя|клетки для меч|клетки для копий|клетки для дротик|урон всем противникам в радиусе (?:его|своего)|круговой удар/i;
     function rowOk(idx) {
-      if (!bansInfo.length) return true;
       var t = String(rows[idx][0] || "") + " " + String(rows[idx][3] || "") + " " + String(rows[idx][4] || "");
+      if (jewelSlot && meleeRe.test(t)) return false;
+      if (!bansInfo.length) return true;
       return !_domainConflict(baseInfo, t);
     }
 
@@ -316,13 +322,14 @@ function _pickAbilityForArtifact(path, artifactRarity, themes, exactOnly, baseIn
         if (_canonicalAbilityRarity(rows[e2][1]) === artifactRarity) exactRows.push(rows[e2]);
       }
       // v9.7: сначала без конфликтов домена, при пустоте — весь тир
+      // v10.2: и всегда без оружейных атак у украшений
       var exactOk = [];
-      if (bansInfo.length) {
-        for (var e3 = 0; e3 < exactRows.length; e3++) {
-          var t3 = String(exactRows[e3][0] || "") + " " + String(exactRows[e3][3] || "") + " " + String(exactRows[e3][4] || "");
-          if (!_domainConflict(baseInfo, t3)) exactOk.push(exactRows[e3]);
-        }
-      } else exactOk = exactRows;
+      for (var e3 = 0; e3 < exactRows.length; e3++) {
+        var t3 = String(exactRows[e3][0] || "") + " " + String(exactRows[e3][3] || "") + " " + String(exactRows[e3][4] || "");
+        if (jewelSlot && meleeRe.test(t3)) continue;
+        if (bansInfo.length && _domainConflict(baseInfo, t3)) continue;
+        exactOk.push(exactRows[e3]);
+      }
       if (exactOk.length) {
         var poolEx = [];
         if (themes.length) {

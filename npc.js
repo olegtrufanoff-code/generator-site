@@ -68,6 +68,17 @@
 
     // способности роллятся ОДИН раз и ДО выбора класса (v7.1)
     if (!abPools) abPools = loadNPCAbilityPools(null, npcPath, level);
+    // v10.2: подпись вехи — всегда по пути NPC. В данных листов встречаются
+    // чужие метки («Классовое» на листе ДНК) — на карточке должна быть своя
+    // форма: Классовое/Моделевое/Видовое, при достижении N уровня.
+    (function () {
+      var adj = npcPath === "Магический" ? "Классовое" : (npcPath === "Технологический" ? "Моделевое" : "Видовое");
+      ["allPool", "universalPool", "classPool"].forEach(function (pk) {
+        ((abPools && abPools[pk]) || []).forEach(function (ab) {
+          if (ab.lock && ab.lockNote) ab.lockNote = adj + ", при достижении " + ab.lock + " уровня";
+        });
+      });
+    })();
     var manualAbWarns = [];
     var manualAbPick = buildManualAbilitySlots(abPools, slotPicks.slice(0, abSlotsTotal), abSlotsTotal);
     var abilitySlots = manualAbPick.slots;
@@ -662,7 +673,7 @@
     });
     // награда
     h += '<div class="npc2-xp"' + CE + '>💎 Награда: ~' + d.xpReward + ' опыта' + (d.hasPearl ? ' • Жемчуг: ' + esc(d.pearlStr) + ' ОР' : ' • Жемчуга нет (до 10 ур.)') + '</div>';
-    h += '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button>' +
+    h += '<div class="npc2-btns"><button class="ic-col npc2-dl-btn" type="button" title="В коллекцию">★</button><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button>' +
       '<button class="npc2-btn npc2-a4" type="button">📄 Лист А4 (без предметов)</button></div>';
     h += '</div>';
     return h;
@@ -885,7 +896,8 @@
     }
 
     function generateNow() {
-      var d = generateNPCWeb({
+      // v10.2: генерация с сидом из шапки (пусто = честный случайный ролл)
+      var d = WITH_SEED(SEED_CURRENT(), function () { return generateNPCWeb({
         level: elLvl.value, path: elPath.value, cls: elCls ? elCls.value : "Случайный",
         specRarity: elSpecRar ? elSpecRar.value : "Случайно",
         equipRarity: elEquipRar ? elEquipRar.value : "Случайно",
@@ -898,7 +910,7 @@
         artRarity: elArtRar ? elArtRar.value : "Случайно",
         artCount: elArtCount ? elArtCount.value : "1",
         preferredStat: elPref ? elPref.value : "Случайная"
-      });
+      }); });
       elCard.innerHTML = renderCard(d);
       elCard.hidden = false;
       // PNG (главная кнопка — в блоке .npc2-btns; у под-карточек предметов свои .npc2-item-png)

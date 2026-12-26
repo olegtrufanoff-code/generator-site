@@ -15,7 +15,7 @@ const abilityFiles = ["ability-um-b64.js", "ability-um-b642.js", "ability-um-b64
   "ability-dna-b64.js", "ability-dna-b642.js", "ability-dna-b643.js", "ability-dna-b644.js", "ability-dna-b645.js"];
 const artFiles = ["art-core1.js", "art-core2.js", "art-core3.js", "art-core4.js", "art-core5.js", "art-web.js", "art.js"];
 const npcFiles = ["npc-core1.js", "npc-core2.js", "npc-core3.js", "npc-core4.js", "npc-core5.js", "npc-web.js", "npc.js"];
-const extraFiles = abilityFiles.concat(artFiles).concat(npcFiles).concat(["ability.js", "world.js"]);
+const extraFiles = abilityFiles.concat(artFiles).concat(npcFiles).concat(["ability.js", "world.js", "seed.js", "collection.js"]);
 const src =
   fs.readFileSync(path.join(dir, "data.js"), "utf8") + "\n" +
   fs.readFileSync(path.join(dir, "logic.js"), "utf8") + "\n" +
@@ -98,7 +98,8 @@ for (let iter = 0; iter < 400; iter++) {
   check(d.initiative === "1d10 + " + Math.max(getMod(d.stats.D), getMod(d.stats.I), getMod(d.stats.S)), "initiative");
 
   // 3) Статы > 0, кратность множителя применена (I не может быть большим)
-  for (const l of LETTERS) check(d.stats[l] > 0, "stat>0 " + l + " " + d.typeCode);
+  // v10.2: Интеллект (I) зомби всегда 0 — бессмысленный мертвец; остальные статы > 0
+  for (const l of LETTERS) if (l !== "I") check(d.stats[l] > 0, "stat>0 " + l + " " + d.typeCode);
 
   // 4) Жемчуг: уровень >= 10 -> ОР = уровень × множитель
   if (d.levelVal >= 10) {
@@ -189,13 +190,14 @@ for (const p of PAIRS) {
   check(html.indexOf("raw-table") === -1 && html.indexOf("Таблица результатов") === -1, "v9.6: карточка зомби без таблицы результатов");
   check(/stat-val"[^>]*>\+|stat-val"[^>]*>−/.test(html), "v9.6: карточка зомби — модификатор крупно в стат-сетке");
   check(html.indexOf('class="stat-mod">мод. ') === -1, "v9.6: карточка зомби — в стат-ячейках без подписи «мод.»");
-  // v9.7: Мудрость/Харизма низкие и не качаются уровнем; трекеры Н/Е; без строки «Е — очки…»
-  check(d.stats.W >= 3 && d.stats.W <= 5 && d.stats.C >= 3 && d.stats.C <= 5, "v9.7: зомби — Мудрость/Харизма низкие (3–5)");
+  // v10.2: Интеллект/Мудрость/Харизма — всегда 0 (бессмысленный мертвец,
+  // правка хозяина); трекеры Н/Е; без строки «Е — очки…»
+  check(d.stats.I === 0 && d.stats.W === 0 && d.stats.C === 0, "v10.2: зомби — Интеллект/Мудрость/Харизма = 0");
   const dW1 = roll({ level: 1, rarity: "Обычный", code: "S" });
   const dW100 = roll({ level: 100, rarity: "Легендарный", code: "S" });
-  check(dW1.stats.W >= 3 && dW1.stats.W <= 5 && dW100.stats.W >= 3 && dW100.stats.W <= 5 &&
-        dW1.stats.C >= 3 && dW1.stats.C <= 5 && dW100.stats.C >= 3 && dW100.stats.C <= 5,
-    "v9.7: зомби — W/C не растут от уровня");
+  check(dW1.stats.I === 0 && dW1.stats.W === 0 && dW1.stats.C === 0 &&
+        dW100.stats.I === 0 && dW100.stats.W === 0 && dW100.stats.C === 0,
+    "v10.2: зомби — I/W/C = 0 на любом уровне и буквенном коде");
   check(html.indexOf("pool-grid") !== -1, "v9.9: зомби — пулы в ячейках (вместо шкал)");
   check(html.indexOf("Пункты выносливости") !== -1 && html.indexOf("Пункты некроэнергии") !== -1,
     "v9.9: зомби — ячейки «Пункты выносливости / некроэнергии»");
@@ -662,6 +664,9 @@ let artCount = 0, npcCount = 0, abCount = 0;
     if (lvl >= 10) check(d.specName, "NPC: нет специализации на 10+");
     check(d.weapon && d.weapon.type === "Оружие", "NPC: нет оружия ур." + lvl);
     check(d.milestones.length === 0, "NPC: v8.19 «Случайно» выдаёт вехи");
+    // v10.2: в обычных слотах НЕТ умений-вех (утечка через pickRandom устранена)
+    check(d.abilities.slots.every(s => s._empty || !s.lock),
+      "NPC: v10.2 — в обычных слотах нет умений-вех");
     const html = NPC_RENDER_CARD(d);
     check(html.indexOf(d.npcName) !== -1 && html.indexOf("zcard") !== -1, "NPC: карточка");
     // v9.7: единый стиль с зомби/животными — мод крупно, единые vitals, трекеры
@@ -798,15 +803,18 @@ let artCount = 0, npcCount = 0, abCount = 0;
   }
   const loc = wroll({ kind: "Локация", level: 15, rarity: "Редкая" });
   check(loc.inhabitants.length >= 1 && loc.inhabitants.length <= 3, "мир: обитатели локации 1–3");
-  check(loc.loot.length >= 1 && loc.loot.length <= 2, "мир: находки локации 1–2");
+  check(loc.loot.length >= 3 && loc.loot.length <= 7, "мир: находки локации 3–7 (валюта + 2–4 предмета + бонусные)");
+  check(loc.loot.some(x => x[0] === "Предмет" && / — /.test(x[1])), "мир: у предметов локации указано, где лежат");
   check(/\d+ ОР/.test(loc.danger), "мир: опасность локации с ОР");
   const ev = wroll({ kind: "Событие", level: 30, rarity: "Случайная" });
   check(typeof ev.mechanic === "string" && ev.mechanic.length > 5 && ev.mechanic.indexOf("{tn}") === -1, "мир: механика события подставлена");
   const ing = wroll({ kind: "Ингредиент", level: 20, rarity: "Необычная" });
-  check(/\d+ ОР/.test(ing.price) && ing.effect.indexOf("Катализатор") !== -1, "мир: ингредиент — цена в ОР, эффект по редкости");
+  check(/жемчужин[аыи]? развития/.test(ing.price) && ing.effect.indexOf("Катализатор") !== -1, "мир: ингредиент — цена в жемчужинах развития, эффект по редкости");
+  check(ing.desc && ing.desc.length > 60, "мир: у ингредиента есть описание (часть + свежесть)");
   const loot = wroll({ kind: "Лут", level: 30, rarity: "Случайная" });
   check(loot.rows.length >= 3, "мир: лут — минимум 3 строки");
-  check(loot.rows.some(x => x[0] === "Валюта"), "мир: лут содержит валюту в ОР");
+  check(loot.rows.some(x => x[0] === "Валюта" && /жемчужин/.test(x[1]) && String(x[1]).indexOf("жетон") === -1),
+    "мир: лут — валюта в жемчужинах развития (без жетонов)");
   console.log("Мир: " + wCount + " генераций (Локации/События/Ингредиенты/Лут)");
 }
 
@@ -874,6 +882,14 @@ let artCount = 0, npcCount = 0, abCount = 0;
       check(new Set((dn.milestones || []).map(m => normAbilityKey(m.name))).size === (dn.milestones || []).length,
         "v10.1: NPC (" + p + ") — умения-вехи без повторов");
       check(dn.milestones.every(m => m.name && m.rarity), "v10.1: NPC вехи — настоящие умения класса");
+      // v10.2: вехи ТОЛЬКО соответствующие классу; слоты без вех; подпись по пути
+      check(dn.milestones.every(m => npcSpecMatch(m.specTokens || [], String(dn.specName || "").toLowerCase())),
+        "v10.2: NPC вехи — класс совпадает с классом NPC");
+      check((dn.abilities && dn.abilities.slots || []).every(s => s._empty || !s.lock),
+        "v10.2: NPC (" + p + ") — слоты без умений-вех (и при включённых порогах)");
+      const adjExp = { "Магический": "Классовое", "Технологический": "Моделевое", "Генетический": "Видовое" };
+      check(dn.milestones.every(m => !m.lockNote || String(m.lockNote).indexOf(adjExp[p]) === 0),
+        "v10.2: NPC (" + p + ") — подпись вехи соответствует пути");
       if ((dn.milestones || []).length >= 1) npcWithMs++;
       if (k === 0) {
         const hn = NPC_RENDER_CARD(dn);
@@ -884,8 +900,11 @@ let artCount = 0, npcCount = 0, abCount = 0;
     }
   }
   // покрытие по данным листа: у большинства классов есть умения-вехи
-  // (54/382 классов без порогов вовсе, у части — только 1-2 умения)
-  check(npcWithMs >= npcTried - 6, "v10.1: у классов есть умения-вехи (" + npcWithMs + "/" + npcTried + " NPC получили вехи)");
+  // v10.2: порог ослаблен (npcTried - 10) — классы Уникального тира
+  // (Имитатор, Репликант, Дубликатор, Аватар) и часть Эпических не имеют
+  // умений-вех в данных листов, а слоты теперь не «съедают» вехи,
+  // завышая тир класса
+  check(npcWithMs >= npcTried - 10, "v10.1: у классов есть умения-вехи (" + npcWithMs + "/" + npcTried + " NPC получили вехи)");
   // чекбоксы вех в UI: неотмеченный порог не выдаёт веху (mode off)
   {
     const dn = NPC_GENERATE_WEB({
@@ -915,6 +934,114 @@ let artCount = 0, npcCount = 0, abCount = 0;
       "v10.1: ингредиент — «Часть + вид в родительном» с заглавной");
   }
   console.log("v10.1: вехи-эволюции зомби (" + msBlocks + " × 3), навыки под атакой, одна веха NPC на порог, только к6/к10 — проверено");
+}
+
+// ═══════════════════ v10.2: СИДЫ (seed.js) и КОЛЛЕКЦИЯ (collection.js) ═══════════════════
+{
+  // 1) сид — воспроизводимость: один сид → один и тот же зомби
+  const r1 = WITH_SEED("тест-сид-42", function () { return roll({ level: 25, rarity: "Случайная", code: "" }); });
+  const r2 = WITH_SEED("тест-сид-42", function () { return roll({ level: 25, rarity: "Случайная", code: "" }); });
+  check(JSON.stringify(r1.stats) === JSON.stringify(r2.stats) &&
+        JSON.stringify(r1.zombieMilestones || []) === JSON.stringify(r2.zombieMilestones || []),
+    "v10.2: сид — зомби воспроизводим (статы и вехи байт-в-байт)");
+  const r3 = WITH_SEED("совсем-другой-сид", function () { return roll({ level: 25, rarity: "Случайная", code: "" }); });
+  check(JSON.stringify(r1.stats) !== JSON.stringify(r3.stats), "v10.2: разные сиды — разные зомби");
+  // 2) под-сиды серии: экземпляры различаются, но вся серия воспроизводима
+  const s1 = WITH_SEED_EACH("серия", 3, function () { return roll({ level: 10, rarity: "Случайная", code: "" }); });
+  const s2 = WITH_SEED_EACH("серия", 3, function () { return roll({ level: 10, rarity: "Случайная", code: "" }); });
+  check(JSON.stringify(s1.map(x => x.stats)) === JSON.stringify(s2.map(x => x.stats)) &&
+        s1[0].stats.P !== s1[1].stats.P || s1[0].stats.D !== s1[1].stats.D,
+    "v10.2: WITH_SEED_EACH — серия воспроизводима и не однотипна");
+  // 3) мир с сидом: имя, описание, день и обитатели воспроизводимы; находки
+  //    могут отличаться (анти-повторная память генератора предметов)
+  const w1 = WITH_SEED("мир-сид", function () { return WORLD_ROLL_WEB({ kind: "Локация", level: 15, day: 10 }); });
+  const w2 = WITH_SEED("мир-сид", function () { return WORLD_ROLL_WEB({ kind: "Локация", level: 15, day: 10 }); });
+  check(w1.name === w2.name && w1.desc === w2.desc && w1.day === w2.day &&
+        JSON.stringify(w1.inhabitants) === JSON.stringify(w2.inhabitants),
+    "v10.2: сид — локация воспроизводима (имя, описание, день, обитатели)");
+  // 4) пустой сид — старое поведение (Math.random без перехвата)
+  const orig = Math.random;
+  let untouched = true;
+  const r4 = WITH_SEED("", function () { return Math.random !== orig ? (untouched = false, roll({ level: 5, rarity: "Случайная", code: "" })) : roll({ level: 5, rarity: "Случайная", code: "" }); });
+  check(untouched && Math.random === orig, "v10.2: пустой сид — Math.random не перехватывается");
+  // 5) коллекция: add/remove/replace/persist на фейковом хранилище
+  const fake = (function () { const m = {}; return {
+    getItem: function (k) { return k in m ? m[k] : null; },
+    setItem: function (k, v) { m[k] = String(v); },
+    removeItem: function (k) { delete m[k]; } }; })();
+  const st1 = COLLECTION_STORE(fake);
+  st1.add({ name: "A", tab: "zombie", html: "<div>1</div>", ts: "t1" });
+  st1.add({ name: "B", tab: "world", html: "<div>2</div>", ts: "t2" });
+  check(st1.all().length === 2 && st1.all()[0].name === "B", "v10.2: коллекция — add (свежие сверху)");
+  st1.remove(0);
+  check(st1.all().length === 1 && st1.all()[0].name === "A", "v10.2: коллекция — remove");
+  const st2 = COLLECTION_STORE(fake);
+  check(st2.all().length === 1, "v10.2: коллекция — persist между экземплярами стора");
+  const repN = st2.replaceAll([{ name: "C", html: "<div>3</div>" }, { broken: true }, null]);
+  check(repN === 1, "v10.2: коллекция — replaceAll чистит битые записи (получено " + repN + ")");
+  st2.clear();
+  check(st2.all().length === 0, "v10.2: коллекция — очистка");
+  console.log("v10.2: сиды (зомби/серии/мир/пустой) и коллекция (add/remove/persist/replace) — проверено");
+}
+
+// ═══════════════════ v10.2: день апокалипсиса, легендарные события, конкретный лут,
+//                     украшения без оружейных атак, предметы без «способностей» ═══════════════════
+{
+  const wroll = globalThis.WORLD_ROLL_WEB, wcard = globalThis.WORLD_RENDER_CARD;
+
+  // 1) День апокалипсиса: описания локаций считаются в днях, не в годах
+  const locD5 = wroll({ kind: "Локация", level: 15, day: 5 });
+  const mD = String(locD5.desc).match(/(\d+) (?:день|дня|дней) назад/);
+  check(!!mD && parseInt(mD[1], 10) >= 1 && parseInt(mD[1], 10) <= 5,
+    "v10.2: локация — «N дней назад», N в пределах дня апокалипсиса (" + (mD && mD[1]) + "/5)");
+  check(String(locD5.desc).indexOf("лет назад") === -1, "v10.2: в описании локации нет «лет назад»");
+  const locD1 = wroll({ kind: "Локация", level: 15, day: 1 });
+  check(String(locD1.desc).indexOf("1 день назад") !== -1, "v10.2: день апокалипсиса 1 — «1 день назад»");
+  check(/день апокалипсиса \d+/.test(locD5.danger), "v10.2: в подстроке локации — день апокалипсиса");
+
+  // 2) События: описание из 3 предложений, легендарные выделены, награда конкретная
+  const evL = wroll({ kind: "Событие", level: 30, rarity: "Легендарная" });
+  check(evL.desc && (evL.desc.match(/\./g) || []).length >= 3, "v10.2: событие — описание из 3 предложений");
+  check(evL.legend && evL.legend.length > 20, "v10.2: у легендарного события есть «Легендарный поворот»");
+  const evLh = wcard(evL);
+  check(evLh.indexOf("ЛЕГЕНДАРНОЕ СОБЫТИЕ") !== -1 && evLh.indexOf("Легендарный поворот") !== -1,
+    "v10.2: легендарное событие выделено на карточке");
+  check(evLh.indexOf("border:3px solid") !== -1, "v10.2: легендарная карточка — рамка и свечение");
+  check(evL.reward.indexOf("Конкретно:") !== -1, "v10.2: в награде события — конкретные предметы");
+  const evOrd = wroll({ kind: "Событие", level: 30, rarity: "Обычная" });
+  check(!evOrd.legend, "v10.2: у обычного события нет легендарного поворота");
+  check(String(evOrd.reward).indexOf("жетон") === -1, "v10.2: в наградах события нет жетонов");
+
+  // 3) Артефакты: описание сокращено (атмосфера/качество не добавляются),
+  //    украшения (Амулеты/Браслеты/Кольца/Серьги) — без оружейных атак
+  const meleeRe = /атаку ближнего боя|ближнего боя|клетки для меч|клетки для копий|клетки для дротик|урон всем противникам в радиусе (?:его|своего)|круговой удар/i;
+  const ATMOS = globalThis.ARTIFACT_ATMOS || {}, QUAL = globalThis.ART_QUALITY || {};
+  let nJewel = 0, nOk = 0, nShort = 0;
+  for (let i = 0; i < 40; i++) {
+    const a = ART_GENERATE_ONE("Любая", "", ["Амулеты", "Браслеты", "Кольца"][i % 3]);
+    if (!a) continue;
+    if (/амулет|браслет|кольц|серьг/i.test(String(a.slot || ""))) {
+      nJewel++;
+      const abTxt = a.ability ? (String(a.ability.name || "") + " " + String(a.ability.effect || "")) : "";
+      if (!meleeRe.test(abTxt)) nOk++;
+    }
+    const atmosGone = Object.keys(ATMOS).every(p => (ATMOS[p] || []).every(t => String(a.description || "").indexOf(t) === -1));
+    const qualGone = Object.keys(QUAL).every(p => (QUAL[p] || []).every(t => String(a.description || "").indexOf(t) === -1));
+    if (atmosGone && qualGone) nShort++;
+  }
+  check(nJewel > 25 && nOk === nJewel,
+    "v10.2: украшения без «атаку ближнего боя»-умений (" + nOk + "/" + nJewel + ")");
+  check(nShort === 40, "v10.2: описания артефактов сокращены (атмосфера/качество не добавляются)");
+
+  // 4) Предметы: строки-«способности» (🧪) — только у расходников
+  const rc = globalThis.ITEMS_RENDER_CARD;
+  const notConsumable = { name: "Тестовая кольчуга", rarity: "Обычная", type: "Броня", slot: "Корпус", level: 1,
+    note: "Крепкая кольчуга из старого мира. Активация: раз в бой восстанавливает 5 хитов.", bonuses: [] };
+  check(rc(notConsumable).indexOf("🧪") === -1, "v10.2: не-расходник — без строки-способности (только описание и бонус)");
+  const consumable = { name: "Тестовый фиал", rarity: "Обычная", type: "Расходник", slot: "—", level: 1,
+    note: "Восстанавливает 5 хитов. Пахнет травами и полынью.", bonuses: [] };
+  check(rc(consumable).indexOf("🧪") !== -1, "v10.2: расходник — эффектная строка на месте");
+  console.log("v10.2: день апокалипсиса, легендарные события, конкретный лут, украшения, предметы — проверено");
 }
 
 console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount + ", умений " + abCount);

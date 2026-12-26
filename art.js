@@ -220,7 +220,10 @@
     if (uniq) return uniq;
 
     // ШАГ 1: бросаем СПОСОБНОСТЬ (при закреплённой редкости — строго этот тир)
-    var ability = _pickAbilityForArtifact(inputs.path, inputs.rarity, [], inputs.rarityPinned === true);
+    // v10.2: слот виден УЖЕ на первом пике (базы ещё нет — передаём псевдо-базу
+    // со слотом): браслет/кольцо/амулет не получают оружейных атак типа
+    // «Кругового удара»
+    var ability = _pickAbilityForArtifact(inputs.path, inputs.rarity, [], inputs.rarityPinned === true, { slot: inputs.slot });
 
     // ШАГ 1.5 (v8.16): СИНЕРГИЯ — «способность → предмет» ставит базу принудительно
     var forcedBase = null;
@@ -294,7 +297,7 @@
       h += '<div class="ic-char">✨ Свойства: ' + esc(art.characteristics) + '</div>';
     }
     // v9.7: строка «Синергия: …» с карточки убрана (осталась в строке Сундука)
-    h += '<button class="ic-png" type="button">📷 PNG</button>';
+    h += '<button class="ic-col npc2-dl-btn" type="button" title="В коллекцию">★</button><button class="ic-png" type="button">📷 PNG</button>';
     h += '</div>';
     return h;
   }
@@ -349,7 +352,10 @@
       count = Math.max(1, Math.min(10, count));
       var made = [];
       for (var i = 0; i < count; i++) {
-        var art = generateOne(count === 1 ? rar : "Любая", path, slot);
+        // v10.2: генерация с сидом из шапки — у каждого артефакта под-сид «сид:N»
+        var art = WITH_SEED(SEED_CURRENT() ? SEED_CURRENT() + ":" + i : "", function () {
+          return generateOne(count === 1 ? rar : "Любая", path, slot);
+        });
         made.push(art);
         ART_CHEST.push({ name: art.name, path: art.path, slot: art.slot, rarity: art.rarity,
                          text: chestLine(art), ts: new Date().toISOString().slice(0, 16).replace("T", " ") });

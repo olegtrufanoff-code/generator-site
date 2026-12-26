@@ -332,6 +332,12 @@
   <header class="site">
     <h1>Система <span class="rot">Развития</span> — Портал генераторов</h1>
     <div class="sub">веб-порт монолита v8.62 · вкладки — как листы таблицы</div>
+    <div class="seedbar" style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;">
+      <label for="globalSeed" style="font-weight:bold;">🎲 Сид</label>
+      <input id="globalSeed" type="text" placeholder="пусто = случайно" autocomplete="off" style="padding:7px 10px;border:1px solid rgba(0,0,0,.15);border-radius:6px;max-width:220px;flex:1 1 140px;">
+      <button id="btnSeedLink" type="button" style="padding:7px 12px;border:1px solid rgba(0,0,0,.15);border-radius:6px;background:#f4f4f6;cursor:pointer;">🔗 Ссылка с сидом</button>
+      <span class="status" id="seedStatus"></span>
+    </div>
   </header>
 
   <!-- ================= ВКЛАДКА: ЗОМБИ ================= -->
@@ -740,7 +746,7 @@
 
   <!-- ================= ВКЛАДКА: МИР (Локации · События · Ингредиенты · Лут) ================= -->
   <section class="tabpage" id="page-world">
-    <p class="tab-note">Генераторы мира (v9.7): Локации · События · Ингредиенты · Лут · <span class="badge ok">✅ новая вкладка</span></p>
+    <p class="tab-note">Генераторы мира (v10.2): Локации · События · Ингредиенты · Лут · <span class="badge ok">✅ день апокалипсиса настраивается</span></p>
     <div class="panel" style="margin-top:0">
       <div class="field">
         <label for="wKind">Что генерировать</label>
@@ -767,6 +773,10 @@
         <label for="wCount">Сколько (1–10)</label>
         <input id="wCount" type="number" min="1" max="10" value="1">
       </div>
+      <div class="field">
+        <label for="wDay">День апокалипсиса (1–999)</label>
+        <input id="wDay" type="number" min="1" max="999" value="10">
+      </div>
       <div class="btns">
         <button class="go" id="btnWorldGo">Сгенерировать</button>
         <span class="status" id="wStatus"></span>
@@ -779,7 +789,7 @@
     </div>
     <div class="info-card">
       <h2>Как работает «Мир»</h2>
-      <p>Четыре генератора на одних данных монолита v8.62. <b>Локация</b> — название-конструктор (состояние + тип места), фон из 24 стихий, особенность, 1–3 обитателя (звери из 1000 видов, зомби, NPC уровнем рядом с группой) и мини-лут; ТН проверок 15 (18 с 25 уровня), опыт = уровень × редкость (гл. 15.3). <b>Событие</b> — 10 типов (засада, торговец, находка, ловушка, аномалия стихии, облава Системы…) с механикой на проверках характеристик и наградой. <b>Ингредиент</b> — часть подбирается ПОД вид (перо — птицы, чешуя — рептилии и рыбы, жетон — люди), эффект зависит от редкости, цена в ОР. <b>Лут</b> — валюта в ОР, 2–4 предмета из 951 базы «Справочника», шанс ингредиента и Жемчуга Развития (с 10 уровня). Карточки — единый стиль с остальными вкладками, у каждой PNG.</p>
+      <p>Четыре генератора на одних данных монолита v8.62. <b>Локация</b> — название-конструктор (состояние + тип места), фон из 24 стихий, особенность, 1–3 обитателя (звери из 1000 видов, зомби, NPC уровнем рядом с группой) и подробные находки: каждый предмет — с редкостью и местом, где он лежит; ТН проверок 15 (18 с 25 уровня), опыт = уровень × редкость (гл. 15.3). <b>Событие</b> — 12 типов (засада, торговец, находка, ловушка, аномалия стихии, облава Системы…) с описанием из трёх предложений, механикой на проверках характеристик и наградой с конкретными именами предметов; Легендарные события выделены и получают свой «Легендарный поворот». <b>Ингредиент</b> — часть подбирается ПОД вид (перо — птицы, чешуя — рептилии и рыбы, жетон — люди), у каждой части своё описание, эффект зависит от редкости, цена в жемчужинах развития. <b>Лут</b> — валюта в жемчужинах развития, 2–4 предмета из 951 базы «Справочника», шанс ингредиента и Жемчуга развития (с 10 уровня). <b>День апокалипсиса</b> — общая настройка вкладки: описания мест отсчитываются от него («3 дня назад», не «много лет назад» — мы играем в самом начале апокалипсиса), значение сохраняется в браузере. Карточки — единый стиль с остальными вкладками, у каждой PNG.</p>
     </div>
   </section>
 
@@ -851,6 +861,27 @@
     </div>
   </section>
 
+  <!-- ================= ВКЛАДКА: КОЛЛЕКЦИЯ (v10.2) ================= -->
+  <section class="tabpage" id="page-collection">
+    <p class="tab-note">💾 Коллекция (v10.2): ★ на любой карточке сохраняет её сюда · печать буклетом — по листу А4 на карточку</p>
+    <div class="panel" style="margin-top:0">
+      <div class="btns">
+        <button class="go" id="btnCollPrint">🖨 Печать буклета (вся коллекция)</button>
+        <button id="btnCollExport" type="button">⬇ Экспорт JSON</button>
+        <button id="btnCollImport" type="button">⬆ Импорт JSON</button>
+        <button id="btnCollClear" type="button">🗑 Очистить</button>
+        <span class="status" id="collStatus"></span>
+        <span class="status" id="collCount"></span>
+      </div>
+      <textarea id="collJson" rows="4" hidden style="width:100%;margin-top:8px;font-family:monospace;font-size:.8rem;" placeholder="JSON коллекции: «Экспорт» заполнит, «Импорт» прочитает"></textarea>
+    </div>
+    <div class="info-card">
+      <h2>Сохранённые карточки</h2>
+      <div id="collList"></div>
+    </div>
+    <div class="card-slot" id="collPreview" hidden></div>
+  </section>
+
   <footer class="site">
     Логика — монолит v8.62 (<a href="https://github.com/olegtrufanoff-code/sistema-razvitiya" target="_blank" rel="noopener">репозиторий проекта</a>) ·
     вкладки-листы · некро-пути и остальные генераторы — по мере экспорта данных из таблицы ·
@@ -868,11 +899,13 @@
   <button class="tab" data-tab="abilities"><span class="ico">🔮</span> Умения</button>
   <button class="tab" data-tab="world"><span class="ico">🌍</span> Мир</button>
   <button class="tab" data-tab="guide"><span class="ico">📖</span> Справочник</button>
+  <button class="tab" data-tab="collection"><span class="ico">💾</span> Коллекция<span id="collBadge"></span></button>
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script src="data.js"></script>
 <script src="logic.js"></script>
+<script src="seed.js"></script>
 <script src="beast-data.js"></script>
 <script src="beast-seeds.js"></script>
 <script src="app.js"></script>
@@ -917,6 +950,7 @@
 <script src="npc.js"></script>
 <script src="ability.js"></script>
 <script src="world.js"></script>
+<script src="collection.js"></script>
 <script>
   // Переключение вкладок-листов + хэш в адресе (#zombie, #beast, ...)
   (function () {
@@ -932,7 +966,7 @@
       t.addEventListener("click", function () { show(t.dataset.tab); });
     });
     var initial = (location.hash || "#zombie").replace("#", "");
-    var names = ["zombie", "beast", "npc", "items", "artifacts", "abilities", "world", "guide"];
+    var names = ["zombie", "beast", "npc", "items", "artifacts", "abilities", "world", "guide", "collection"];
     show(names.indexOf(initial) !== -1 ? initial : "zombie");
   })();
 

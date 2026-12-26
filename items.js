@@ -178,10 +178,15 @@
       if (it.res) h += '<div class="ic-stats">' + escHtml(it.res) + '</div>';
     }
     if (it.pz) h += '<div class="ic-combat">🛡️ Защита (ПЗ): ' + escHtml(it.pz) + '</div>';
-    for (var ei = 0; ei < effLines.length; ei++) h += '<div class="ic-combat">🧪 ' + escHtml(effLines[ei]) + '</div>';
+    // v10.2: строки-«способности» на карточке предмета больше не показываются
+    // (правка хозяина: у предмета — описание и бонусы к характеристикам);
+    // эффектные строки остаются только у расходников — там это сама суть предмета
+    if (String(it.type || "").indexOf("Расходник") !== -1) {
+      for (var ei = 0; ei < effLines.length; ei++) h += '<div class="ic-combat">🧪 ' + escHtml(effLines[ei]) + '</div>';
+    }
     var phrase = itBonusPhrase(it.bonuses);
     if (phrase) h += '<div class="ic-char">✨ Даёт ' + escHtml(phrase) + '.</div>';
-    h += '<button class="ic-png" type="button">📷 PNG</button>';
+    h += '<button class="ic-col npc2-dl-btn" type="button" title="В коллекцию">★</button><button class="ic-png" type="button">📷 PNG</button>';
     h += '</div>';
     return h;
   }
@@ -221,7 +226,8 @@
     var lastNames = [];
 
     function generate() {
-      var d = rollItemsWeb(readForm());
+      // v10.2: генерация с сидом из шапки (пусто = честный случайный ролл)
+      var d = WITH_SEED(SEED_CURRENT(), function () { return rollItemsWeb(readForm()); });
       var html = d.items.map(renderItemCard).join("");
       elCard.innerHTML = html;
       lastNames = d.items.map(function (x) {

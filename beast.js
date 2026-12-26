@@ -586,7 +586,7 @@
             }).join("")
           : "") +
         '<div class="npc2-xp"' + CE + '>💎 Опыт за зверя: ' + d.orPoints + ' ОР</div>' +
-        '<div class="npc2-btns"><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>' +
+        '<div class="npc2-btns"><button class="ic-col npc2-dl-btn" type="button" title="В коллекцию">★</button><button class="npc2-btn npc2-dl ic-png" type="button">📷 Скачать PNG</button></div>' +
       '</div>';
   }
 
@@ -621,7 +621,8 @@
     }
 
     function generate() {
-      const d = rollBeastWeb(readForm());
+      // v10.2: генерация с сидом из шапки (пусто = честный случайный ролл)
+      const d = WITH_SEED(SEED_CURRENT(), function () { return rollBeastWeb(readForm()); });
       elCard.innerHTML = renderBeastCard(d);
       elCard.dataset.bname = "Зверь_" + d.beastName.replace(/["'«»]/g, "");
       elStatus.textContent = d.beastNotFound

@@ -336,21 +336,17 @@ function _rollArtifactCore(inputs, ability, forcedBase) {
     }
   }
 
-  // ── Описание: база + ФОРМА ПО ЗОНЕ + атмосфера + КАЧЕСТВО + ПРИВЯЗКА К СПОСОБНОСТИ ──
-  //    Итого 4–5 предложений; форма выбирается по зоне СПОСОБНОСТИ,
-  //    когда она совпала с зоной базы, иначе — просто по зоне БАЗЫ
-  //    (описывает сам предмет, поэтому всегда корректно).
+  // ── Описание: база + ФОРМА ПО ЗОНЕ + ПРИВЯЗКА К СПОСОБНОСТИ ──
+  //    v10.2: описание СОКРАЩЕНО (правка хозяина «странное описание, можно
+  //    сократить»): атмосфера и «качество» убраны — осталось 2–3 живых
+  //    предложения: база + форма по зоне + привязка к способности.
+  //    Форма выбирается по зоне СПОСОБНОСТИ, когда она совпала с зоной базы,
+  //    иначе — просто по зоне БАЗЫ (описывает сам предмет).
   var description = String(base.desc || "");
   var formArr = (detected && detected.id && base.region === detected.id)
     ? (ART_REGION_FORM[detected.id] || [])
     : (ART_REGION_FORM[base.region] || []);
   if (formArr.length) description += " " + formArr[Math.floor(Math.random() * formArr.length)];
-  var atmosArr = ARTIFACT_ATMOS[path] || [];
-  var atmos = atmosArr.length ? atmosArr[Math.floor(Math.random() * atmosArr.length)] : "";
-  if (atmos) description += " " + atmos;
-  var qualArr = ART_QUALITY[path] || [];
-  var qual = qualArr.length ? qualArr[Math.floor(Math.random() * qualArr.length)] : "";
-  if (qual) description += " " + qual;
   if (abilityName) {
     var tieArr = ART_ABILITY_TIEIN[path] || [];
     if (tieArr.length) {

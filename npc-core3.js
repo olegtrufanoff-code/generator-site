@@ -697,12 +697,16 @@ function buildManualAbilitySlots(pools, plan, total) {
     if (ci !== -1) pools.classPool.splice(ci, 1);
   };
   const pickRandom = function() {
+    // v10.2: ВЕХИ (ab.lock) в обычные слоты НЕ попадают и здесь — так же, как
+    // в rollNPCAbilitySlots (noMs): веха — гарантированная классовая
+    // способность своего порога, выдаётся только блоком ⭐
+    // (npcMilestoneAbilities), а не слотовым роллом.
     let base = ((pools.universalPool && pools.universalPool.length > 0) ? pools.universalPool : pools.allPool || []).filter(function(ab) {
-      return !taken[normAbilityKey(ab.name)];
+      return !ab.lock && !taken[normAbilityKey(ab.name)];
     });
     // v7.9: универсальный пул кончился — добираем из общего (при 5 слотах иначе много пустых)
     if (base.length === 0 && pools.allPool && pools.allPool.length > 0) {
-      base = pools.allPool.filter(function(ab) { return !taken[normAbilityKey(ab.name)]; });
+      base = pools.allPool.filter(function(ab) { return !ab.lock && !taken[normAbilityKey(ab.name)]; });
     }
     if (base.length === 0) return null;
     const ab = base.splice(Math.floor(Math.random() * base.length), 1)[0];
