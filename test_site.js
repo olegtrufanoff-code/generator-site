@@ -790,7 +790,7 @@ let artCount = 0, npcCount = 0, abCount = 0;
 {
   const wroll = globalThis.WORLD_ROLL_WEB, wcard = globalThis.WORLD_RENDER_CARD;
   check(typeof wroll === "function" && typeof wcard === "function", "world.js: экспорты");
-  check(JSON.stringify(globalThis.WORLD_KINDS) === '["Локация","Событие","Ингредиент","Лут"]', "world.js: список типов");
+  check(JSON.stringify(globalThis.WORLD_KINDS) === '["Локация","Событие","Ингредиент","Лут","Сектор","Рецепт"]', "world.js: список типов");
   const RARS_W = ["Обычная", "Необычная", "Редкая", "Эпическая", "Легендарная"];
   let wCount = 0;
   for (const kind of globalThis.WORLD_KINDS) {
@@ -807,19 +807,76 @@ let artCount = 0, npcCount = 0, abCount = 0;
   }
   const loc = wroll({ kind: "Локация", level: 15, rarity: "Редкая" });
   check(loc.inhabitants.length >= 1 && loc.inhabitants.length <= 3, "мир: обитатели локации 1–3");
-  check(loc.loot.length >= 3 && loc.loot.length <= 7, "мир: находки локации 3–7 (валюта + 2–4 предмета + бонусные)");
-  check(loc.loot.some(x => x[0] === "Предмет" && / — /.test(x[1])), "мир: у предметов локации указано, где лежат");
-  check(/\d+ ОР/.test(loc.danger), "мир: опасность локации с ОР");
+  // v10.2, вторая волна: находки = бытовой хабар (1–3 строки) + ингредиент (0–1);
+  // системные предметы — 1–3 КАРТОЧКАМИ ПРЕДМЕТОВ с местом; особенность подробно;
+  // ТН не ниже 18; без трансляций Системы
+  check(loc.loot.length >= 1 && loc.loot.length <= 4, "мир: находки — бытовой хабар 1–3 (+ ингредиент)");
+  check(loc.loot.every(x => x[0] === "Хабар" || x[0] === "Ингредиент"), "мир: находки — только хабар и ингредиент");
+  check(loc.items && loc.items.length >= 1 && loc.items.length <= 3, "мир: системные находки — 1–3 предмета");
+  check(loc.hides && loc.hides.length === loc.items.length, "мир: у каждой системной находки указано, где лежит");
+  check(typeof loc.featureDetail === "string" && loc.featureDetail.length > 40, "мир: особенность локации прописана подробно");
+  check(/ТН проверок (18|20|22)/.test(loc.danger), "мир: ТН проверок не ниже 18");
+  check(!/трансляц/i.test(JSON.stringify(loc)), "мир: локация без трансляций Системы");
+  check(!/Жемчуг|Валюта/i.test(JSON.stringify(loc.loot)), "мир: без жемчуга и валюты в находках");
   const ev = wroll({ kind: "Событие", level: 30, rarity: "Случайная" });
   check(typeof ev.mechanic === "string" && ev.mechanic.length > 5 && ev.mechanic.indexOf("{tn}") === -1, "мир: механика события подставлена");
+  check(/• ТН (18|20|22) •/.test(ev.danger), "мир: ТН события не ниже 18");
+  check(!/трансляц/i.test(ev.name + " " + ev.legend + " " + ev.desc), "мир: событие без трансляций Системы");
   const ing = wroll({ kind: "Ингредиент", level: 20, rarity: "Необычная" });
-  check(/жемчужин[аыи]? развития/.test(ing.price) && ing.effect.indexOf("Катализатор") !== -1, "мир: ингредиент — цена в жемчужинах развития, эффект по редкости");
-  check(ing.desc && ing.desc.length > 60, "мир: у ингредиента есть описание (часть + свежесть)");
+  check(ing.effect.indexOf("Катализатор") !== -1, "мир: ингредиент — эффект по редкости");
+  check(!ing.price && ing.desc && ing.desc.length > 60, "мир: у ингредиента есть описание, цены (валюты) нет");
   const loot = wroll({ kind: "Лут", level: 30, rarity: "Случайная" });
-  check(loot.rows.length >= 3, "мир: лут — минимум 3 строки");
-  check(loot.rows.some(x => x[0] === "Валюта" && /жемчужин/.test(x[1]) && String(x[1]).indexOf("жетон") === -1),
-    "мир: лут — валюта в жемчужинах развития (без жетонов)");
-  console.log("Мир: " + wCount + " генераций (Локации/События/Ингредиенты/Лут)");
+  check(loot.rows.length >= 1, "мир: лут — строки хабара/ингредиента");
+  check(loot.items && loot.items.length >= 1, "мир: лут — системные предметы карточками");
+  check(!loot.rows.some(x => x[0] === "Валюта") && !loot.rows.some(x => /Жемчуг/i.test(x[0])),
+    "мир: без валюты и жемчуга развития в луте");
+  const lh = wcard(loot);
+  check(lh.indexOf("Системные находки") !== -1 && /world-finds/.test(lh), "мир: системные находки рендерятся карточками предметов");
+  const locH = wcard(loc);
+  check(locH.indexOf("⚠ Особенность") !== -1 && locH.indexOf(loc.featureDetail.slice(0, 20)) !== -1,
+    "мир: подробная особенность на карточке локации");
+  check(locH.indexOf("Системные находки") !== -1, "мир: карточки предметов под карточкой локации");
+  // v10.2, вторая волна: предметов Обычной редкости — заметно меньше (< 40%)
+  let obCnt = 0, totCnt = 0;
+  for (let i2 = 0; i2 < 10; i2++) {
+    const l2 = wroll({ kind: "Лут", level: 20 + i2, rarity: "Случайная" });
+    (l2.items || []).forEach(function (x) { totCnt++; if (x.rarity === "Обычная") obCnt++; });
+  }
+  check(totCnt >= 10 && obCnt / Math.max(1, totCnt) < 0.4,
+    "мир: предметов Обычной редкости < 40% (" + obCnt + "/" + totCnt + ")");
+  // ═══ v10.3: Сектор (гексы), Рецепт (крафт), день влияет на мир ═══
+  const sec = wroll({ kind: "Сектор", level: 20, rarity: "Редкая" });
+  check(sec.hexes.length === 7, "мир: сектор — 7 гексов");
+  check(sec.hexes[0].dir === "Ц" && ["СВ", "В", "ЮВ", "ЮЗ", "З", "СЗ"].every(d => sec.hexes.some(h => h.dir === d)),
+    "мир: гекс-цветок — центр + 6 направлений");
+  check(sec.hexes[0].level > sec.level, "мир: центр сектора горячее базового уровня");
+  check(sec.hexes.slice(1).every(h => h.link && h.link !== "центр сектора" && h.hook),
+    "мир: у гексов кольца есть путь и крючок");
+  const secH = wcard(sec);
+  check((secH.match(/<polygon/g) || []).length === 7 && secH.indexOf("<svg") !== -1, "мир: гекс-карта — SVG с 7 гексами");
+  check(secH.indexOf("Буклет сектора") !== -1, "мир: на карточке сектора кнопка буклета");
+  check(secH.indexOf("undefined") === -1 && secH.indexOf("NaN") === -1, "мир: SVG сектора без мусора");
+  const rec2 = wroll({ kind: "Рецепт", level: 30, rarity: "Редкая" });
+  check(rec2.ingredients.length >= 2 && rec2.ingredients.length <= 3, "мир: рецепт — 2–3 ингредиента");
+  check(/ТН варки (18|20|22)/.test(rec2.danger), "мир: ТН варки не ниже 18");
+  check(rec2.effect.length > 20 && rec2.mechanic.length > 20 && rec2.mechanic.indexOf("{tn}") === -1,
+    "мир: у рецепта процесс с подставленным ТН и эффект");
+  const recH = wcard(rec2);
+  check(recH.indexOf("🧪 Ингредиенты") !== -1 && recH.indexOf("✨ Эффект") !== -1, "мир: карточка рецепта рендерится");
+  // день влияет на мир: фаза в шапке, состояния и события по дням
+  const loc1 = wroll({ kind: "Локация", level: 10, day: 1 });
+  const loc25 = wroll({ kind: "Локация", level: 10, day: 25 });
+  check(/ранний апокалипсис/.test(loc1.danger) && /поздний апокалипсис/.test(loc25.danger),
+    "мир: фаза дня в шапке карточки");
+  check(!/запечатанн/i.test(JSON.stringify(loc1)), "мир: на 1-й день Система ещё не запечатывает");
+  let sweepEarly = 0;
+  for (let i3 = 0; i3 < 15; i3++) {
+    const e1 = wroll({ kind: "Событие", level: 10, day: 1 });
+    if (e1.name === "Облава Системы") sweepEarly++;
+  }
+  check(sweepEarly === 0, "мир: облавы Системы не раньше 8-го дня");
+  check(/ТН проверок 20/.test(wroll({ kind: "Локация", level: 30 }).danger), "мир: ТН 20 с 25-го уровня");
+  console.log("Мир: " + wCount + " генераций (Локации/События/Ингредиенты/Лут/Сектор/Рецепт) + фазы дня");
 }
 
 // ═══════════════════ v10.1: вехи-эволюции зомби, одна веха NPC на порог, только к6/к10 ═══════════════════

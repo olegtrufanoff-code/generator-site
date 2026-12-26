@@ -156,14 +156,14 @@
   .ic-combat { font-size: 1rem; font-weight: bold; color: #b58900; margin: 6px 0; }
   .ic-stats { font-size: .8rem; color: #5e5e6e; margin: 2px 0 8px; line-height: 1.35; font-weight: normal; }
   .ic-char { font-size: .9rem; color: #121214; margin-top: 8px; font-weight: bold; }
-  .ic-png {
+  .ic-png, .ic-booklet {
     display: block; width: 100%; margin-top: 15px;
     background: var(--rarity-bg); color: var(--rarity-text-color);
     border: 1px solid var(--rarity-color); border-radius: 6px; padding: 10px;
     font-size: .85rem; font-weight: bold; cursor: pointer; font-family: inherit; text-align: center;
   }
-  .ic-png:hover { filter: brightness(.97); }
-  .ic-png:disabled { opacity: .6; cursor: wait; }
+  .ic-png:hover, .ic-booklet:hover { filter: brightness(.97); }
+  .ic-png:disabled, .ic-booklet:disabled { opacity: .6; cursor: wait; }
 
   /* ---------- v9.5: каждая строка карточки редактируется (contenteditable) ---------- */
   .zcard [contenteditable="true"] { outline: none; cursor: text; }
@@ -192,6 +192,10 @@
   .menu-list { columns: 2; column-gap: 24px; font-size: 13.5px; color: #c9c9d4; margin: 8px 0 0; padding-left: 20px; }
   /* v9.9: строки сундуков мира/умений, добавляемые из JS */
   .chest-line { padding: 4px 0; border-bottom: 1px dashed var(--line); font-size: 13px; color: #c9c9d4; }
+  /* v10.2: системные находки локаций/лута — карточки предметов под карточкой мира */
+  .world-finds { margin-top: 12px; }
+  .world-finds .zcard { margin-top: 10px; }
+  .world-find-where { font-size: .85rem; color: #5e5e6e; margin: 14px 0 -4px; font-style: italic; }
   .menu-list li { margin-bottom: 3px; break-inside: avoid; }
   @media (max-width: 640px) { .menu-list { columns: 1; } }
 
@@ -696,6 +700,8 @@
           <option value="Событие">Событие</option>
           <option value="Ингредиент">Ингредиент</option>
           <option value="Лут">Лут</option>
+          <option value="Сектор">🗺 Сектор (гексы)</option>
+          <option value="Рецепт">⚗ Рецепт</option>
         </select>
       </div>
       <div class="field">
