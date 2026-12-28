@@ -571,9 +571,15 @@
     // обитатели: 1–3 строки — звери/зомби/NPC уровня места, у каждого РОЛЬ.
     // v10.3: расклад зависит от фазы дня — в раннем апокалипсисе больше
     // зверей и живых людей, в позднем мёртвые вытесняют остальных.
-    // v10.4 (п.6): обитатель — СТРУКТУРА (kind/level/zl/name/role), на карточке
-    // у каждой строки кнопка «🎲 Призвать» — статблок своим генератором
+    // v10.4 (п.6): обитатель — СТРУКТУРА (kind/level/zl/name/role + вид/путь),
+    // на карточке у каждой строки кнопка «🎲 Призвать» — статблок своим
+    // генератором. Виды зверей берём из ТАБЛИЦЫ ГЕНЕРАТОРА ЗВЕРЕЙ (beast.js) —
+    // тогда призыв выдаёт именно тот вид, что написан в строке
     const inhabitants = [];
+    const spRows = (typeof globalThis.BEAST_SPECIES_ROWS !== "undefined" && globalThis.BEAST_SPECIES_ROWS && globalThis.BEAST_SPECIES_ROWS.length)
+      ? globalThis.BEAST_SPECIES_ROWS : null;
+    const spPool = spRows ? spRows.map(function (r) { return String(r[0]); }) : SPECIES;
+    const NPC_PATHS = ["Магический", "Технологический", "Генетический"];
     const n = rnd(1, 3);
     const beastP = ph === 0 ? 0.55 : (ph === 1 ? 0.4 : 0.25);
     const zombP = ph === 0 ? 0.2 : (ph === 1 ? 0.4 : 0.55);
@@ -581,11 +587,16 @@
       const kindRoll = Math.random();
       const lvl2 = Math.max(1, level + rnd(-3, 3));
       const role = pick(LOC_ROLES);
-      if (kindRoll < beastP) inhabitants.push({ kind: "beast", zl: "", level: lvl2, name: "Зверь «" + pick(SPECIES) + "»", role: role });
-      else if (kindRoll < beastP + zombP) {
+      if (kindRoll < beastP) {
+        const sp = pick(spPool);
+        inhabitants.push({ kind: "beast", zl: "", level: lvl2, name: "Зверь «" + sp + "»", role: role, species: sp, path: "" });
+      } else if (kindRoll < beastP + zombP) {
         const L = pick(["P", "D", "I", "H", "S", "V", "E", "N"]);
-        inhabitants.push({ kind: "zombie", zl: L, level: lvl2, name: "Зомби типа " + L + " («" + ZOMBIE_TAGS[L] + "»)", role: role });
-      } else inhabitants.push({ kind: "npc", zl: "", level: lvl2, name: "NPC (" + pick(["Магический", "Технологический", "Генетический"]) + " путь)", role: role });
+        inhabitants.push({ kind: "zombie", zl: L, level: lvl2, name: "Зомби типа " + L + " («" + ZOMBIE_TAGS[L] + "»)", role: role, species: "", path: "" });
+      } else {
+        const pp = pick(NPC_PATHS);
+        inhabitants.push({ kind: "npc", zl: "", level: lvl2, name: "NPC (" + pp + " путь)", role: role, species: "", path: pp });
+      }
     }
     const typeRec = pick(LOC_TYPES);
     // v10.3: Система запечатывает сектора только со второй недели
@@ -773,9 +784,10 @@
       h += '<div class="abilities"' + CE + '>' + rec.inhabitants.map(function (x) {
         return "• " + esc(x.name) + " — ур. " + x.level + ", " + esc(x.role);
       }).join("<br>") + '</div>';
-      // v10.4 (п.6): призыв обитателя в один клик — статблок своим генератором
+      // v10.4 (п.6): призыв обитателя в один клик — статблок своим генератором;
+      // data-* несут ВИД/КОД/ПУТЬ — призыв совпадает со строкой
       h += '<div class="summon-row">' + rec.inhabitants.map(function (x) {
-        return '<button class="summon-btn" type="button" data-kind="' + x.kind + '" data-level="' + x.level + '" data-zl="' + esc(x.zl || "") + '">🎲 Призвать: ' + esc(x.name) + ' (ур. ' + x.level + ')</button>';
+        return '<button class="summon-btn" type="button" data-kind="' + x.kind + '" data-level="' + x.level + '" data-zl="' + esc(x.zl || "") + '" data-species="' + esc(x.species || "") + '" data-path="' + esc(x.path || "") + '">🎲 Призвать: ' + esc(x.name) + ' (ур. ' + x.level + ')</button>';
       }).join("") + '</div>';
       // v10.2, вторая волна: находки — бытовой хабар/ингредиент текстом;
       // системные предметы выводятся КАРТОЧКАМИ ПРЕДМЕТОВ под карточкой
@@ -918,14 +930,19 @@
     function summonInhabitant(btn) {
       const kind = btn.getAttribute("data-kind") || "";
       const lvl = Math.max(1, Math.min(100, parseInt(btn.getAttribute("data-level"), 10) || 1));
+      // v10.4: призыв — ИМЕННО ТОТ обитатель, что в строке: вид зверя,
+      // буквенный код зомби, путь NPC. Остальное (статы, снаряжение) — кости.
+      const species = btn.getAttribute("data-species") || "";
+      const zl = btn.getAttribute("data-zl") || "";
+      const npcPath = btn.getAttribute("data-path") || "";
       let html = "";
       try {
         if (kind === "beast" && typeof globalThis.BEAST_ROLL_WEB === "function" && typeof globalThis.BEAST_RENDER_CARD === "function") {
-          html = globalThis.BEAST_RENDER_CARD(globalThis.BEAST_ROLL_WEB({ level: lvl, rarity: "Случайная" }));
+          html = globalThis.BEAST_RENDER_CARD(globalThis.BEAST_ROLL_WEB({ level: lvl, rarity: "Случайная", beast: species }));
         } else if (kind === "zombie" && typeof globalThis.ZOMBIE_ROLL_WEB === "function" && typeof globalThis.ZOMBIE_RENDER_CARD === "function") {
-          html = globalThis.ZOMBIE_RENDER_CARD(globalThis.ZOMBIE_ROLL_WEB({ level: lvl, rarity: "Случайная", code: "" }));
+          html = globalThis.ZOMBIE_RENDER_CARD(globalThis.ZOMBIE_ROLL_WEB({ level: lvl, rarity: "Случайная", code: zl }));
         } else if (kind === "npc" && typeof globalThis.NPC_GENERATE_WEB === "function" && typeof globalThis.NPC_RENDER_CARD === "function") {
-          html = globalThis.NPC_RENDER_CARD(globalThis.NPC_GENERATE_WEB({ level: String(lvl), path: "", cls: "", specRarity: "Случайная", equipRarity: "Случайная" }));
+          html = globalThis.NPC_RENDER_CARD(globalThis.NPC_GENERATE_WEB({ level: String(lvl), path: npcPath, cls: "", specRarity: "Случайная", equipRarity: "Случайная" }));
         }
       } catch (eS) { html = ""; }
       const cardEl = btn.closest(".zcard");
@@ -934,7 +951,9 @@
         return;
       }
       cardEl.insertAdjacentHTML("afterend", '<div class="summon-slot">' + html + '</div>');
-      if (elStatus) elStatus.textContent = "Обитатель призван: " + kind + ", ур. " + lvl + ".";
+      if (elStatus) elStatus.textContent = "Обитатель призван: " + kind +
+        (species ? " «" + species + "»" : (zl ? " типа " + zl : (npcPath ? " (" + npcPath + " путь)" : ""))) +
+        ", ур. " + lvl + ".";
     }
 
     // PNG — как у всех вкладок (html2canvas по карточке)

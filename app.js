@@ -170,6 +170,38 @@
     // v8.61: множитель бьёт ВСЁ, что входит в характеристику
     for (let l of ZOMBIE_LETTERS_LIST) stats[l] = Math.round(stats[l] * ZOMBIE_STAT_MULT[l]);
 
+    // --- v10.5: НЕКРООЧКИ (НО) — валюта прокачки пути зомби ----------------
+    // Как у живых путей (очки умений / ДНК / технологии), у зомби СВОИ очки:
+    // • пул = floor(уровень/2): +1 НО на каждом чётном уровне (2, 4, 6, …);
+    // • распределение АВТОМАТИЧЕСКОЕ — по кругу по заглавным буквам кода
+    //   (в порядке появления), каждая буква принимает максимум 4 НО (ранг 5);
+    // • ранг способности = 1 + НО в букве (макс 5): 1 НО → ранг 2 — первое
+    //   усиление способности происходит УЖЕ на 2-м уровне, дальше каждый
+    //   чётный уровень поднимает ранг одной из букв до пика (5-го);
+    // • избыток НО (все буквы в ранге 5) сгущается в Некроэнергию:
+    //   +1 к стату Н за каждую избыточную НО (идёт в пул Н ниже);
+    // • усиления каждой ступени — конкретные строки ZOMBIE_LETTER_RANKS
+    //   (data.js); только к6, никаких к4/к8/к12.
+    const necroPointsTotal = Math.floor(levelVal / 2);
+    const necroCapitals = [];
+    for (let l of ZOMBIE_LETTERS_LIST) if (occCapital[l] > 0) necroCapitals.push(l);
+    const necroAlloc = {};   // буква → потрачено НО
+    let necroExcess = 0;     // избыток → Некроэнергия
+    if (necroCapitals.length > 0) {
+      let left = necroPointsTotal, idx = 0;
+      while (left > 0) {
+        const l = necroCapitals[idx % necroCapitals.length];
+        if ((necroAlloc[l] || 0) < 4) necroAlloc[l] = (necroAlloc[l] || 0) + 1;
+        else necroExcess++;
+        left--; idx++;
+      }
+    } else {
+      necroExcess = necroPointsTotal; // код без заглавных: все НО — в Некроэнергию
+    }
+    const necroRanks = {};
+    for (let l of necroCapitals) necroRanks[l] = zombieLetterRank(necroAlloc[l] || 0);
+    if (necroExcess > 0) stats.N += necroExcess; // пул Некроэнергии растёт от избытка НО
+
     // v10.2 (откат по правке хозяина «верни интеллект, мудрость и харизму»):
     // Мудрость (W) и Харизма (C) — вне буквенного кода: уровнем и буквами
     // НЕ качаются, значения всегда низкие (3–5, мод. −2…−1). Интеллект (I)
@@ -271,6 +303,12 @@
       if (occCapital[l] > 0) {
         const ab = ZOMBIE_SINGLE_ABILITY[l];
         abilities.push("<strong>" + ab.name + " (" + ab.kind + "):</strong> " + ab.effect);
+        // v10.5: усиление от Некроочек — ОДИН блок с текущим рангом буквы
+        // (строка ступени уже содержит накопленные итоги: «итого +6», «Снижение урона 5» и т.п.)
+        const rNow = necroRanks[l] || 1;
+        if (rNow >= 2) {
+          abilities.push("<strong>▲ Некроочки — " + ab.name + " (ранг " + rNow + "):</strong> " + ZOMBIE_LETTER_RANKS[l][rNow - 2]);
+        }
       }
     }
 
@@ -294,7 +332,16 @@
     // v9.8: шкалы-трекеры ресурсов — как у NPC: пул = ПОЛНОЕ значение стата
     // (Н = Некроэнергия, Е = Выносливость); траты отмечаются кликом
     const stamPool = Math.max(1, stats.E); // Е: полный стат Выносливости (как у NPC)
-    const necroPool = stats.N;             // Н: пул = значение Некроэнергии
+    const necroPool = stats.N;             // Н: пул = значение Некроэнергии (вкл. избыток НО)
+
+    // v10.5: сводка распределения Некроочек — строка на карточке и в resultRows
+    const necroParts = [];
+    for (let l of necroCapitals) {
+      if ((necroAlloc[l] || 0) > 0) necroParts.push(statNamesMap[l] + " («" + l + "») — ранг " + necroRanks[l] + " (" + necroAlloc[l] + " НО)");
+    }
+    let necroRowStr = "ур. " + levelVal + " → " + necroPointsTotal + " НО (по 1 за чётный уровень)";
+    if (necroParts.length > 0) necroRowStr += ": " + necroParts.join(" • ");
+    if (necroExcess > 0) necroRowStr += " • избыток " + necroExcess + " НО → +" + necroExcess + " Некроэнергии";
 
     const resultRows = [
       ["Имя:", zombieName],
@@ -316,6 +363,7 @@
       ["Харизма:", stats.C + " (мод. " + modC + ") — не качается"],
       ["Пул Некроэнергии (Н):", necroPool],
       ["Пул Выносливости (Е):", stamPool],
+      ["Некроочки (НО):", necroRowStr],
       ["Навыки:", zombieSkillsStr],
       ["Комбинированное умение:", uniqueAbilities.length > 0 ? "«" + uniqueAbilities[0].name + "»" : "—"],
       ["Вехи:", zombieMilestones.length > 0 ? zombieMilestones.map(function (m) { return "веха " + m.threshold + " ур.: «" + m.name + "»"; }).join("; ") : "—"],
@@ -363,6 +411,7 @@
       passivePerc: zombiePassivePerc, zombieMilestones: zombieMilestones,
       stats: stats, modP: modP, modD: modD, modI: modI, modH: modH, modS: modS, modV: modV, modE: modE, modN: modN,
       modW: modW, modC: modC, stamPool: stamPool, necroPool: necroPool,
+      necroPointsTotal: necroPointsTotal, necroAlloc: necroAlloc, necroRanks: necroRanks, necroExcess: necroExcess, necroRowStr: necroRowStr,
       hp: hp, pz: pz, speed: speed, initiative: initiative, infectionSS: infectionSS,
       uniqueCardHtml: uniqueCardHtml, mutBlockHtml: mutBlockHtml,
       abilitiesTextHtml: abilitiesTextHtml, abilitiesTextRaw: abilitiesTextRaw, uniqueRaw: uniqueRaw,
@@ -448,6 +497,8 @@
           poolCellHtml('Пункты выносливости', d.stamPool) +
           poolCellHtml('Пункты некроэнергии', d.necroPool) +
         '</div>' +
+        // v10.5: сводка Некроочек — автоматическая прокачка способностей от букв
+        '<div class="npc2-line"' + CE + '>▲ Некроочки: ' + d.necroRowStr + '</div>' +
         '<div class="npc2-line"' + CE + '>🗡 Атака: +' + d.attackMod + ' (' + d.attackDetail + ') • Урон: ' + d.zombieDamage + '</div>' +
         '<div class="npc2-line"' + CE + '>🧪 Иммунитеты: урон ядом; некротический урон; состояние «отравление» • ☣ Заражение: TN ' + d.infectionSS + '</div>' +
         // v10.1: навыки — пилюлями сразу ПОД строкой атаки, как на листе NPC

@@ -338,6 +338,20 @@
     .card-slot .zcard { padding: 18px 16px; }
     .tab { padding: 8px 12px; font-size: 13px; }
   }
+
+  /* ---------- v10.4 (п.8): вкладка «Опыт/ОР» — лист-таблица ---------- */
+  .calc-info { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; font-family: monospace; min-height: 16px; }
+  .sheet-wrap { overflow-x: auto; border: 1px solid #d9d9e2; border-radius: 10px; background: #fff; -webkit-overflow-scrolling: touch; }
+  table.sheet { border-collapse: collapse; font-size: 13px; width: 100%; min-width: 720px; }
+  .sheet th { background: #eef0f4; color: #55556a; font-weight: 600; font-size: 11px; padding: 3px 6px; border: 1px solid #d9d9e2; text-align: center; }
+  .sheet th.rownum, .sheet th.corner { width: 30px; min-width: 30px; }
+  .sheet td.cell { border: 1px solid #d9d9e2; padding: 0; height: 26px; min-width: 96px; vertical-align: middle; background: #fff; }
+  .sheet td.cell .cv { display: block; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+  .sheet td.cell.num .cv { text-align: right; }
+  .sheet td.cell.err .cv { color: #b71c1c; font-weight: 700; }
+  .sheet td.cell input.ce { display: none; width: 100%; height: 100%; box-sizing: border-box; border: 0; outline: 2px solid #1a73e8; outline-offset: -2px; padding: 4px 6px; font: inherit; background: #fffde7; }
+  .sheet td.cell.edit input.ce { display: block; }
+  .sheet td.cell.edit .cv { display: none; }
 </style>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#18181b">
@@ -748,6 +762,25 @@
     </div>
   </section>
 
+  <!-- ================= ВКЛАДКА: ОПЫТ/ОР (лист-таблица) ================= -->
+  <section class="tabpage" id="page-calc">
+    <p class="tab-note">Лист-таблица как в Google Таблицах: формулы «=…», диапазоны A1:B9 и игровые функции <b>=ОПЫТ(ур;"Редкий")</b> и <b>=ОР(ур;"Эпический")</b> — опыт и Жемчуг Развития по гл. 15.3. Дробные — через точку, аргументы — через «;». Лист сохраняется сам.</p>
+    <div class="panel" style="margin-top:0">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <button class="go" id="btnCalcDemo">📋 Демо-лист</button>
+        <button class="go" id="btnCalcEncounter">⚔ Награда за бой</button>
+        <button class="go" id="btnCalcRoster">👥 Группа</button>
+        <button class="go" id="btnCalcClear">🗑 Очистить всё</button>
+      </div>
+      <p id="calcInfo" class="calc-info">—</p>
+      <div class="sheet-wrap" style="margin-top:10px">
+        <table class="sheet" id="calcGrid"></table>
+      </div>
+      <p class="tab-note" style="margin-top:8px">Функции: СУММ (SUM), СРЗНАЧ (AVERAGE), МИН, МАКС, СЧЁТ, ПРОИЗВЕД, ОКРУГЛ(x;знаков), ОКРВНИЗ, ОКРВВЕРХ, ЦЕЛОЕ, ABS, КОРЕНЬ, СТЕПЕНЬ, ОСТАТ, ЕСЛИ(усл;то;иначе) — и игровые ОПЫТ/ОР: редкость словом («Обычный»…«Легендарный», «Уникальный») или числом-коэффициентом (×1; ×1,5; ×2,5; ×5; ×7,5; ×10). Ошибки помечаются #ОШИБКА, зацикленные формулы — #ЦИКЛ.</p>
+      <p id="calcStatus" class="tab-note"></p>
+    </div>
+  </section>
+
   <!-- ================= ВКЛАДКА: СПРАВОЧНИК ================= -->
   <section class="tabpage" id="page-guide">
     <p class="tab-note">Как пользоваться порталом.</p>
@@ -806,6 +839,7 @@
   <button class="tab" data-tab="artifacts"><span class="ico">✨</span> Артефакты</button>
   <button class="tab" data-tab="abilities"><span class="ico">🔮</span> Умения</button>
   <button class="tab" data-tab="world"><span class="ico">🌍</span> Мир</button>
+  <button class="tab" data-tab="calc"><span class="ico">🧮</span> Опыт/ОР</button>
   <button class="tab" data-tab="guide"><span class="ico">📖</span> Справочник</button>
   <button class="tab" data-tab="collection"><span class="ico">💾</span> Коллекция<span id="collBadge"></span></button>
 </nav>
@@ -859,6 +893,7 @@
 <script src="ability.js"></script>
 <script src="world.js"></script>
 <script src="collection.js"></script>
+<script src="calc.js"></script>
 <script>
   // v10.4: PWA — офлайн-режим. Service worker кэширует все локальные файлы
   // и html2canvas с CDN; относительный путь работает и на GitHub Pages
@@ -884,7 +919,7 @@
       t.addEventListener("click", function () { show(t.dataset.tab); });
     });
     var initial = (location.hash || "#zombie").replace("#", "");
-    var names = ["zombie", "beast", "npc", "items", "artifacts", "abilities", "world", "guide", "collection"];
+    var names = ["zombie", "beast", "npc", "items", "artifacts", "abilities", "world", "calc", "guide", "collection"];
     show(names.indexOf(initial) !== -1 ? initial : "zombie");
   })();
 

@@ -665,4 +665,7 @@
 
   globalThis.BEAST_ROLL_WEB = rollBeastWeb;
   globalThis.BEAST_RENDER_CARD = renderBeastCard;
+  // v10.4: мир берёт виды зверей из этой таблицы — тогда «🎲 Призвать» в
+  // карточке локации выдаёт именно тот вид, что написан в строке обитателя
+  globalThis.BEAST_SPECIES_ROWS = SPECIES_ROWS;
 })();
