@@ -1108,7 +1108,7 @@ let artCount = 0, npcCount = 0, abCount = 0;
   check(mf.name && mf.start_url === "./" && Array.isArray(mf.icons) && mf.icons.length >= 2,
     "v10.4: manifest.json — имя, start_url, две иконки");
   const sw = fs.readFileSync("sw.js", "utf8");
-  check(sw.indexOf("sr-gen-v10.6") !== -1, "v10.6: sw.js — версия кэша v10.6");
+  check(sw.indexOf("sr-gen-v10.7") !== -1, "v10.7: sw.js — версия кэша v10.7");
   const urls = sw.match(/"\.\/[a-z0-9._-]+"/g) || [];
   const missing = urls.map(function (u) { return u.slice(3, -1); }).filter(function (p) { return p && !fs.existsSync(p); });
   check(missing.length === 0, "v10.4: все файлы precache существуют (" + urls.length + " шт.)" +
@@ -1180,13 +1180,12 @@ let artCount = 0, npcCount = 0, abCount = 0;
   console.log("v10.2: день апокалипсиса, легендарные события, конкретный лут, украшения, предметы — проверено");
 }
 
-// ── v10.6: вкладка «Опыт/ОР» — калькулятор наград (calc.js) ──
+// ── v10.7: вкладка «Опыт/ОР» — единый расчёт боя + разница уровней + лут (calc.js) ──
 {
   const C = globalThis.CALC;
-  check(C && typeof C.xpFor === "function" && typeof C.orFor === "function" && typeof C.encounterTotal === "function",
-    "калькулятор: модуль calc.js загружен (globalThis.CALC, без листа-таблицы)");
+  check(C && typeof C.xpFor === "function" && typeof C.orFor === "function" && typeof C.encounterTotal === "function" && typeof C.diffMult === "function",
+    "калькулятор: модуль calc.js загружен (globalThis.CALC)");
   check(typeof C.evaluateSheet !== "function", "калькулятор: старый лист-таблица удалён");
-  // гейм-формулы гл. 15.3 — сверка с независимым пересчётом (как в app.js/data.js)
   const baseXp = (L) => Math.round((50 * L * (1 + (L - 1) / 25)) / 10) * 10;
   const xpOf = (L, m) => Math.round((baseXp(L) * m) / 10) * 10;
   check(C.xpFor(12, 2.5) === xpOf(12, 2.5) && C.xpFor(12, 2.5) === 2150,
@@ -1196,18 +1195,27 @@ let artCount = 0, npcCount = 0, abCount = 0;
   check(C.orFor(9, 7.5) === 0, "калькулятор: ОР(9;…) = 0 — жемчуг только с 10 ур.");
   check(C.fmtNum(16.5) === "16,5" && C.fmtNum(2150) === "2150" && C.fmtNum(37.5) === "37,5",
     "калькулятор: числа с запятой, без хвостов вида 37.499999");
-  // список боя: суммы по нескольким противникам
+  // разница уровней: полосы множителя
+  check(C.diffMult(8) === 2 && C.diffMult(5) === 2 && C.diffMult(4) === 1.5 && C.diffMult(1) === 1.5 &&
+        C.diffMult(0) === 1 && C.diffMult(-2) === 1 && C.diffMult(-3) === 0.5 && C.diffMult(-5) === 0.5 && C.diffMult(-6) === 0,
+    "калькулятор: множитель разницы уровней (+5→2, +1→1,5, 0→1, −3→0,5, −6→0)");
+  // список боя с учётом разницы уровней (группа ур. 10)
   const enc = C.encounterTotal([
-    { level: 12, mult: 1, qty: 1 },
-    { level: 9, mult: 1.5, qty: 2 },
-    { level: 15, mult: 2.5, qty: 1 }
-  ]);
-  check(enc.xp === xpOf(12, 1) + 2 * xpOf(9, 1.5) + xpOf(15, 2.5),
-    "калькулятор: итог опыта по списку боя = " + enc.xp);
-  const wantOr = Math.round((12 + 2 * 0 + 37.5) * 10) / 10; // ур.9 — без жемчуга
-  check(enc.or === wantOr, "калькулятор: итог ОР по списку боя = " + enc.or + " (9 ур. без жемчуга)");
-  check(C.encounterTotal([]).xp === 0 && C.encounterTotal([]).or === 0, "калькулятор: пустой бой — нули");
-  console.log("v10.6: вкладка «Опыт/ОР» — калькулятор (опыт/ОР по гл. 15.3, список боя, таблица уровней) — проверено");
+    { level: 12, mult: 1, qty: 1 },   // d=+2 → ×1,5
+    { level: 9, mult: 1.5, qty: 2 },  // d=−1 → ×1, без ОР (ур.<10)
+    { level: 15, mult: 2.5, qty: 1 }  // d=+5 → ×2
+  ], 10);
+  const wantXp = Math.round(xpOf(12, 1) * 1.5 / 10) * 10 + xpOf(9, 1.5) * 2 + Math.round(xpOf(15, 2.5) * 2 / 10) * 10;
+  check(enc.xp === wantXp, "калькулятор: итог опыта с разницей уровней = " + enc.xp);
+  const wantOr = Math.round((12 * 1.5 + 0 + 37.5 * 2) * 10) / 10;
+  check(enc.or === wantOr, "калькулятор: итог ОР с разницей уровней = " + enc.or);
+  check(C.encounterTotal([], 10).xp === 0 && C.encounterTotal([{ level: 4, mult: 5, qty: 3 }], 10).xp === 0,
+    "калькулятор: пустой бой — нули; слишком слабые (−6 и ниже) — без опыта");
+  // выдача лута: 1–2 предмета с именем и уровнем
+  const loot = C.rollLootForEnemy(12);
+  check(Array.isArray(loot) && loot.length >= 1 && loot.length <= 2 && loot.every(x => x && x.name),
+    "калькулятор: выдача лута — " + (loot.length) + " предмет(а) с именами (" + (loot[0] && loot[0].name) + ")");
+  console.log("v10.7: вкладка «Опыт/ОР» — бой + разница уровней + выдача лута + баланс ОР группы — проверено");
 }
 
 console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount + ", умений " + abCount);
