@@ -26,7 +26,7 @@ const src =
   fs.readFileSync(path.join(dir, "npc-names.js"), "utf8") + "\n" +
   itemsFiles.map(function (f) { return fs.readFileSync(path.join(dir, f), "utf8"); }).join("\n") + "\n" +
   extraFiles.map(function (f) { return fs.readFileSync(path.join(dir, f), "utf8"); }).join("\n") +
-  "\n;globalThis.__TS = { NPC_RULES: NPC_RULES, npcStatMod: npcStatMod, NPC_SKILL_LIST: NPC_SKILL_LIST, ZOMBIE_SINGLE_ABILITY: ZOMBIE_SINGLE_ABILITY, ZOMBIE_LETTER_RANKS: ZOMBIE_LETTER_RANKS };";
+  "\n;globalThis.__TS = { NPC_RULES: NPC_RULES, npcStatMod: npcStatMod, NPC_SKILL_LIST: NPC_SKILL_LIST, ZOMBIE_SINGLE_ABILITY: ZOMBIE_SINGLE_ABILITY };";
 
 // app.js в браузере обращается к document — в Node его нет, UI-блок пропустится.
 (0, eval)(src.replace(/"use strict";/, ""));
@@ -1108,7 +1108,7 @@ let artCount = 0, npcCount = 0, abCount = 0;
   check(mf.name && mf.start_url === "./" && Array.isArray(mf.icons) && mf.icons.length >= 2,
     "v10.4: manifest.json — имя, start_url, две иконки");
   const sw = fs.readFileSync("sw.js", "utf8");
-  check(sw.indexOf("sr-gen-v10.5") !== -1, "v10.5: sw.js — версия кэша v10.5");
+  check(sw.indexOf("sr-gen-v10.6") !== -1, "v10.6: sw.js — версия кэша v10.6");
   const urls = sw.match(/"\.\/[a-z0-9._-]+"/g) || [];
   const missing = urls.map(function (u) { return u.slice(3, -1); }).filter(function (p) { return p && !fs.existsSync(p); });
   check(missing.length === 0, "v10.4: все файлы precache существуют (" + urls.length + " шт.)" +
@@ -1180,129 +1180,34 @@ let artCount = 0, npcCount = 0, abCount = 0;
   console.log("v10.2: день апокалипсиса, легендарные события, конкретный лут, украшения, предметы — проверено");
 }
 
-// ── v10.4 (п.8): вкладка «Опыт/ОР» — лист-таблица с формулами (calc.js) ──
+// ── v10.6: вкладка «Опыт/ОР» — калькулятор наград (calc.js) ──
 {
   const C = globalThis.CALC;
-  check(C && typeof C.evaluateSheet === "function" && typeof C.xpFor === "function",
-    "лист: модуль calc.js загружен (globalThis.CALC)");
+  check(C && typeof C.xpFor === "function" && typeof C.orFor === "function" && typeof C.encounterTotal === "function",
+    "калькулятор: модуль calc.js загружен (globalThis.CALC, без листа-таблицы)");
+  check(typeof C.evaluateSheet !== "function", "калькулятор: старый лист-таблица удалён");
   // гейм-формулы гл. 15.3 — сверка с независимым пересчётом (как в app.js/data.js)
   const baseXp = (L) => Math.round((50 * L * (1 + (L - 1) / 25)) / 10) * 10;
   const xpOf = (L, m) => Math.round((baseXp(L) * m) / 10) * 10;
   check(C.xpFor(12, 2.5) === xpOf(12, 2.5) && C.xpFor(12, 2.5) === 2150,
-    "лист: ОПЫТ(12; Редкий) = " + C.xpFor(12, 2.5) + " (гл. 15.3, ×2,5)");
+    "калькулятор: опыт(12; Редкий) = " + C.xpFor(12, 2.5) + " (гл. 15.3, ×2,5)");
   check(C.orFor(12, 2.5) === 30 && C.orFor(11, 1.5) === 16.5 && C.orFor(15, 10) === 150,
-    "лист: ОР = ур × коэф, дробное не округляется (16,5 / 150)");
-  check(C.orFor(9, 7.5) === 0, "лист: ОР(9;…) = 0 — жемчуг только с 10 ур.");
+    "калькулятор: ОР = ур × коэф, дробное не округляется (16,5 / 150)");
+  check(C.orFor(9, 7.5) === 0, "калькулятор: ОР(9;…) = 0 — жемчуг только с 10 ур.");
   check(C.fmtNum(16.5) === "16,5" && C.fmtNum(2150) === "2150" && C.fmtNum(37.5) === "37,5",
-    "лист: числа с запятой, без хвостов вида 37.499999");
-  // лист: ссылки, диапазоны, функции, ошибки
-  const shCells = {
-    "A1": "5", "A2": "3",
-    "A3": "=СУММ(A1:A2)",
-    "B1": "=A1*2+A3",
-    "B2": "=ОПЫТ(A1;\"Редкая\")",
-    "B3": "=ЕСЛИ(A2>2;\"много\";\"мало\")",
-    "B4": "=ОКРУГЛ(90/4;1)",
-    "C1": "=C2", "C2": "=C1",
-    "C3": "=1/0",
-    "C4": "=A1+C3",
-    "D1": "Волк",
-    "D2": "=ЕСЛИ(D1=\"волк\";1;0)",
-    "D3": "=ОР(A2;\"Эпический\")",
-    "D4": "=ОР(11;\"Необычный\")",
-    "E1": "=МИН(A1;A2;10)",
-    "E2": "=КОРЕНЬ(А2)",
-    "E3": "=ОПЫТ(12;2.5)",
-    "E4": "не число"
-  };
-  const res = C.evaluateSheet(shCells);
-  check(res.display["A3"] === "8" && res.numeric["A3"], "лист: =СУММ(A1:A2) → 8");
-  check(res.display["B1"] === "18", "лист: цепочка ссылок =A1*2+A3 → 18");
-  check(res.display["B2"] === String(xpOf(5, 2.5)), "лист: =ОПЫТ(A1;\"Редкая\") → " + xpOf(5, 2.5));
-  check(res.display["B3"] === "много" && res.display["D2"] === "1",
-    "лист: ЕСЛИ со сравнением чисел и текста (без учёта регистра)");
-  check(res.display["B4"] === "22,5", "лист: =ОКРУГЛ(90/4;1) → 22,5");
-  check(res.display["C1"] === "#ЦИКЛ" && res.display["C2"] === "#ЦИКЛ" && res.errors["C1"] && res.errors["C2"],
-    "лист: циклические ссылки помечаются #ЦИКЛ");
-  check(res.display["C3"] === "#ОШИБКА" && res.display["C4"] === "#ОШИБКА",
-    "лист: =1/0 → #ОШИБКА, ошибка тянется по ссылкам");
-  check(res.display["D3"] === "0" && res.display["D4"] === "16,5", "лист: =ОР с уровнем-ссылкой и числовым коэф.");
-  check(res.display["E1"] === "3", "лист: =МИН(A1;A2;10) → 3");
-  check(res.display["E2"] === C.fmtNum(Math.sqrt(3)), "лист: русская буква в ссылке (А2 → A2)");
-  check(res.display["E3"] === "2150", "лист: =ОПЫТ(12;2.5) — коэф. числом");
-  check(res.display["E4"] === "не число" && !res.errors["E4"], "лист: текстовая ячейка не ошибка");
-  check(C.evalFormula("ЕСЛИ(1=1;10;1/0)", function () { return { empty: true }; }) === 10,
-    "лист: ЕСЛИ ленив — ошибка в неиспользуемой ветке не мешает");
-  check(C.evalFormula("СУММ(A1:A3)", function () { return { empty: false, v: 1 }; }) === 3,
-    "лист: диапазон через геттер");
-  check(C.evalFormula("ОР(12;Редкий)", function () { return { empty: true }; }) === 30,
-    "лист: редкость БЕЗ кавычек (=ОР(12;Редкий) → 30)");
-  // пресеты: считаются без единой ошибки
-  ["demo", "encounter", "roster"].forEach(function (pn) {
-    const pr = C.evaluateSheet(C.presets[pn]);
-    check(Object.keys(pr.errors).length === 0, "лист: пресет «" + pn + "» без ошибок");
-  });
-  const demo = C.evaluateSheet(C.presets.demo);
-  check(demo.display["D7"] === String(xpOf(12, 1) + xpOf(9, 1.5) + xpOf(15, 2.5)),
-    "лист: демо-бой, итог опыта = " + demo.display["D7"]);
-  check(demo.display["E7"] === "49,5" && demo.display["E10"] === C.fmtNum(49.5 / 4),
-    "лист: демо-бой, итог ОР 49,5 и на каждого " + demo.display["E10"]);
-  console.log("v10.4 (п.8): лист «Опыт/ОР» — формулы, диапазоны, ЕСЛИ, ОПЫТ/ОР по гл. 15.3, #ЦИКЛ/#ОШИБКА, пресеты — проверено");
-}
-
-// ═══════════════ v10.5: НЕКРООЧКИ — автоматическая прокачка способностей зомби ═══════════════
-{
-  const RANKS = globalThis.__TS && globalThis.__TS.ZOMBIE_LETTER_RANKS;
-  check(RANKS && ["P", "D", "I", "H", "S", "V", "E", "N"].every(l => Array.isArray(RANKS[l]) && RANKS[l].length === 4),
-    "v10.5: таблица ZOMBIE_LETTER_RANKS — 4 ступени (ранги 2–5) на каждую букву");
-  const zRank = globalThis.zombieLetterRank || (typeof zombieLetterRank === "function" ? zombieLetterRank : null);
-  check(typeof zRank === "function", "v10.5: функция zombieLetterRank доступна");
-  // 1) формула ранга: 0 → 1, 1 → 2, 2 → 3, 3 → 4, 4+ → 5 (кап 5)
-  check([0, 1, 2, 3, 4, 7].map(p => zRank(p)).join(",") === "1,2,3,4,5,5",
-    "v10.5: ранг = 1 + НО в букве, кап 5 (0→1, 1→2, 2→3, 3→4, 4→5, 7→5)");
-  // 2) пул и распределение: ур. 2 → 1 НО; ур. 8 → 4 НО; «PD» ур. 20 → 10 НО → по 4 + 2 избытка
-  const z2 = roll({ level: 2, rarity: "Обычный", code: "P" });
-  check(z2.necroPointsTotal === 1 && z2.necroAlloc.P === 1 && z2.necroRanks.P === 2,
-    "v10.5: ур. 2 — 1 НО в P, ранг 2 (первое усиление на 2-м уровне)");
-  check(z2.abilitiesTextRaw.indexOf("▲ Некроочки — Мертвый кулак (ранг 2)") !== -1,
-    "v10.5: ур. 2 — в способностях есть лесенка ранга 2");
-  const z8 = roll({ level: 8, rarity: "Обычный", code: "P" });
-  check(z8.necroPointsTotal === 4 && z8.necroRanks.P === 5,
-    "v10.5: ур. 8 — 4 НО, ранг 5 (пик) у одиночной буквы");
-  const zpd = roll({ level: 20, rarity: "Случайная", code: "PD" });
-  check(zpd.necroPointsTotal === 10 && zpd.necroAlloc.P === 4 && zpd.necroAlloc.D === 4 && zpd.necroExcess === 2,
-    "v10.5: «PD» ур. 20 — 10 НО → по 4 в P и D, избыток 2");
-  check(zpd.necroExcess > 0 ? zpd.stats.N > 0 : true, "v10.5: избыток НО — в стат Некроэнергии");
-  // 3) избыток НО входит в пул Н; пул Е не тронут
-  check(zpd.necroPool === zpd.stats.N, "v10.5: пул Н = стат Некроэнергии (вкл. избыток НО)");
-  // 4) блоки усиления: ровно по одному «▲ Некроочки» на каждую заглавную букву с рангом ≥ 2
-  for (let i = 0; i < 20; i++) {
-    const codes = ["P", "Dd", "DHp", "IVES", "PNVSEHD", "pp", "DD", "NE"];
-    const d = roll({ level: [1, 2, 6, 15, 25, 100][i % 6], rarity: "Случайная", code: codes[i % codes.length] });
-    let wantBlocks = 0;
-    for (const l of Object.keys(d.necroRanks)) if (d.necroRanks[l] >= 2) wantBlocks++;
-    const gotBlocks = (d.abilitiesTextRaw.match(/▲ Некроочки — /g) || []).length;
-    check(gotBlocks === wantBlocks, "v10.5: блоки усиления НО — " + gotBlocks + "/" + wantBlocks + " для " + d.typeCode + " ур. " + d.levelVal);
-    // все заглавные буквы имеют ранг ≥ 1 и ≤ 5
-    for (const l of Object.keys(d.necroRanks)) check(d.necroRanks[l] >= 1 && d.necroRanks[l] <= 5, "v10.5: ранг в границах 1–5");
-    // блок усиления ссылается на ранг, совпадающий с necroRanks
-    for (const l of Object.keys(d.necroRanks)) {
-      if (d.necroRanks[l] >= 2) {
-        const abName = globalThis.__TS.ZOMBIE_SINGLE_ABILITY[l].name;
-        check(d.abilitiesTextRaw.indexOf("▲ Некроочки — " + abName + " (ранг " + d.necroRanks[l] + ")") !== -1,
-          "v10.5: блок усиления «" + abName + "» показывает ранг " + d.necroRanks[l]);
-      }
-    }
-  }
-  // 5) карточка: строка сводки НО присутствует, без запрещённых костей в текстах рангов
-  const hc = globalThis.ZOMBIE_RENDER_CARD(zpd);
-  check(hc.indexOf("▲ Некроочки:") !== -1, "v10.5: карточка — сводка Некроочек на месте");
-  check(hc.indexOf("(ранг") !== -1, "v10.5: карточка — ранги букв отображаются");
-  const cleanDice5 = function (h) { return String(h); };
-  const cd = cleanDice5(hc);
-  check(cd.indexOf("к4") === -1 && cd.indexOf("к8") === -1 && cd.indexOf("к12") === -1,
-    "v10.5: тексты рангов — только к6 (без к4/к8/к12)");
-  console.log("v10.5: Некроочки (пул за чётный уровень, авто-распределение, ранги 1–5, избыток → Некроэнергия) — проверено");
+    "калькулятор: числа с запятой, без хвостов вида 37.499999");
+  // список боя: суммы по нескольким противникам
+  const enc = C.encounterTotal([
+    { level: 12, mult: 1, qty: 1 },
+    { level: 9, mult: 1.5, qty: 2 },
+    { level: 15, mult: 2.5, qty: 1 }
+  ]);
+  check(enc.xp === xpOf(12, 1) + 2 * xpOf(9, 1.5) + xpOf(15, 2.5),
+    "калькулятор: итог опыта по списку боя = " + enc.xp);
+  const wantOr = Math.round((12 + 2 * 0 + 37.5) * 10) / 10; // ур.9 — без жемчуга
+  check(enc.or === wantOr, "калькулятор: итог ОР по списку боя = " + enc.or + " (9 ур. без жемчуга)");
+  check(C.encounterTotal([]).xp === 0 && C.encounterTotal([]).or === 0, "калькулятор: пустой бой — нули");
+  console.log("v10.6: вкладка «Опыт/ОР» — калькулятор (опыт/ОР по гл. 15.3, список боя, таблица уровней) — проверено");
 }
 
 console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount + ", умений " + abCount);

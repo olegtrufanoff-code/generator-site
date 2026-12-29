@@ -1,8 +1,8 @@
-// sw.js — v10.5: офлайн-кэш «Системы Развития» (п.9 плана улучшений).
+// sw.js — v10.6: офлайн-кэш «Системы Развития» (п.9 плана улучшений).
 // Precache всех локальных файлов сайта + html2canvas с CDN (jsdelivr отдаёт
 // CORS-заголовки, поэтому попадает в кэш). Стратегия: cache-first, при мимо —
 // сеть с подкладыванием в кэш (runtime). Смена версии CACHE = сброс старого.
-const CACHE = "sr-gen-v10.5";
+const CACHE = "sr-gen-v10.6";
 
 const LOCAL = [
   "./", "./index.html", "./manifest.json",
@@ -17,7 +17,7 @@ const LOCAL = [
   "./ability-loader.js", "./ability.js",
   "./art-core1.js", "./art-core2.js", "./art-core3.js", "./art-core4.js", "./art-core5.js", "./art-web.js", "./art.js",
   "./npc-core1.js", "./npc-core2.js", "./npc-core3.js", "./npc-core4.js", "./npc-core5.js", "./npc-web.js", "./npc.js",
-  "./world.js", "./collection.js", "./calc.js"
+  "./world.js", "./collection.js", "./calc.js", "./img/bg.jpg"
 ];
 const CDN = ["https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"];
 

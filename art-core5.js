@@ -394,7 +394,7 @@ function _pickAbilityForArtifact(path, artifactRarity, themes, exactOnly, baseIn
 // _showArtifactCard и пакета _showArtifactCardsBatch) ──
 function _artifactCardInnerHtml(art) {
   var characteristicsHtml = art.characteristics && art.characteristics !== "—"
-    ? '<div class="characteristics" contenteditable="true">✨ Свойства: ' + artEsc(art.characteristics) + '</div>' : "";
+    ? '<div class="characteristics" contenteditable="true">✨ Даёт: ' + artEsc(art.characteristics) + '</div>' : "";
 
   var damageHtml = art.damage
     ? '<div class="combat" contenteditable="true">⚔️ Урон: ' + artEsc(art.damage) + '</div>' : "";

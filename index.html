@@ -18,10 +18,16 @@
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; background: var(--bg); color: var(--ink);
+    margin: 0; color: var(--ink);
+    background: #121216 url("img/bg.jpg") center top / cover fixed no-repeat;
     font-family: "Segoe UI", "Noto Sans", Arial, sans-serif;
     line-height: 1.45;
     padding-bottom: calc(var(--tabbar-h) + 12px);
+  }
+  /* v10.6: постапокалиптический фон — затемняющая вуаль для читаемости */
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1;
+    background: linear-gradient(180deg, rgba(18,18,22,.58) 0%, rgba(18,18,22,.8) 45%, rgba(18,18,22,.92) 100%);
   }
   .wrap { max-width: 920px; margin: 0 auto; padding: 24px 16px 40px; }
   header.site { text-align: center; margin-bottom: 20px; }
@@ -339,19 +345,40 @@
     .tab { padding: 8px 12px; font-size: 13px; }
   }
 
-  /* ---------- v10.4 (п.8): вкладка «Опыт/ОР» — лист-таблица ---------- */
-  .calc-info { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; font-family: monospace; min-height: 16px; }
-  .sheet-wrap { overflow-x: auto; border: 1px solid #d9d9e2; border-radius: 10px; background: #fff; -webkit-overflow-scrolling: touch; }
-  table.sheet { border-collapse: collapse; font-size: 13px; width: 100%; min-width: 720px; }
-  .sheet th { background: #eef0f4; color: #55556a; font-weight: 600; font-size: 11px; padding: 3px 6px; border: 1px solid #d9d9e2; text-align: center; }
-  .sheet th.rownum, .sheet th.corner { width: 30px; min-width: 30px; }
-  .sheet td.cell { border: 1px solid #d9d9e2; padding: 0; height: 26px; min-width: 96px; vertical-align: middle; background: #fff; }
-  .sheet td.cell .cv { display: block; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
-  .sheet td.cell.num .cv { text-align: right; }
-  .sheet td.cell.err .cv { color: #b71c1c; font-weight: 700; }
-  .sheet td.cell input.ce { display: none; width: 100%; height: 100%; box-sizing: border-box; border: 0; outline: 2px solid #1a73e8; outline-offset: -2px; padding: 4px 6px; font: inherit; background: #fffde7; }
-  .sheet td.cell.edit input.ce { display: block; }
-  .sheet td.cell.edit .cv { display: none; }
+  /* ---------- v10.6: вкладка «Опыт/ОР» — калькулятор наград ---------- */
+  .xp-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  .xp-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .xp-card h3 { margin: 0 0 4px; font-size: 16px; color: var(--ink); }
+  .xp-card .xp-hint { margin: 0 0 12px; color: var(--muted); font-size: 12.5px; }
+  .xp-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .xp-controls .field { min-width: 120px; }
+  .xp-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .xp-tile { background: #101015; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .xp-tile .k { color: var(--muted); font-size: 12px; }
+  .xp-tile .v { font-size: 28px; font-weight: 700; color: var(--accent2); line-height: 1.15; }
+  .xp-tile .v small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .xp-formula { color: var(--muted); font-size: 12px; margin-top: 10px; font-family: ui-monospace, Consolas, monospace; }
+  .enc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .enc-wrap { overflow-x: auto; }
+  .enc-table th { color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .enc-table td { padding: 4px 6px; border-bottom: 1px solid rgba(44,44,53,.6); }
+  .enc-table input, .enc-table select { background: #101015; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font-size: 14px; width: 100%; }
+  .enc-table input[type=number] { -moz-appearance: textfield; }
+  .enc-table input[type=number]::-webkit-outer-spin-button, .enc-table input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .enc-table .enc-xp, .enc-table .enc-or { color: var(--ink); white-space: nowrap; }
+  .enc-del { background: none; border: none; color: #e57373; cursor: pointer; font-size: 15px; padding: 2px 6px; }
+  .enc-del:hover { color: #ff8a80; }
+  .enc-sum td { font-weight: 700; color: var(--accent2); border-bottom: none; padding-top: 10px; }
+  .enc-sum .enc-sum-k { color: var(--muted); font-weight: 400; font-size: 13px; }
+  .enc-btns { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .enc-btns .ghost { padding: 8px 14px; font-size: 14px; }
+  .xp-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table.xp-table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13px; }
+  .xp-table th, .xp-table td { padding: 6px 10px; text-align: right; border-bottom: 1px solid rgba(44,44,53,.6); }
+  .xp-table th:first-child, .xp-table td:first-child { text-align: left; color: var(--muted); }
+  .xp-table thead th { background: #15151b; color: var(--muted); font-size: 11px; }
+  .xp-table tbody tr:hover td { background: rgba(86,194,113,.06); }
+  @media (min-width: 720px) { .xp-grid { grid-template-columns: 1fr 1fr; } .xp-card.wide { grid-column: 1 / -1; } }
 </style>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#18181b">
@@ -764,35 +791,51 @@
 
   <!-- ================= ВКЛАДКА: ОПЫТ/ОР (лист-таблица) ================= -->
   <section class="tabpage" id="page-calc">
-    <p class="tab-note">Лист-таблица как в Google Таблицах: формулы «=…», диапазоны A1:B9 и игровые функции <b>=ОПЫТ(ур;"Редкий")</b> и <b>=ОР(ур;"Эпический")</b> — опыт и Жемчуг Развития по гл. 15.3. Дробные — через точку, аргументы — через «;». Лист сохраняется сам.</p>
-    <div class="panel" style="margin-top:0">
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end">
-        <button class="go" id="btnCalcDemo">📋 Демо-лист</button>
-        <button class="go" id="btnCalcEncounter">⚔ Награда за бой</button>
-        <button class="go" id="btnCalcRoster">👥 Группа</button>
-        <button class="go" id="btnCalcClear">🗑 Очистить всё</button>
+    <p class="tab-note">Награды по гл. 15.3: опыт = база уровня × редкость, Жемчуг Развития = уровень × коэффициент (с 10 уровня). Список боя сохраняется на устройстве.</p>
+    <div class="xp-grid" style="margin-top:12px">
+      <div class="xp-card">
+        <h3>⚔ Награда за противника</h3>
+        <p class="xp-hint">Опыт и Жемчуг Развития за одного убитого противника.</p>
+        <div class="xp-controls">
+          <div class="field"><label for="xpLvl">Уровень</label><input id="xpLvl" type="number" min="1" max="100" value="10"></div>
+          <div class="field"><label for="xpRar">Редкость</label><select id="xpRar"></select></div>
+        </div>
+        <div class="xp-tiles">
+          <div class="xp-tile"><div class="k">Опыт</div><div class="v" id="xpVal">—</div></div>
+          <div class="xp-tile"><div class="k">Жемчуг Развития (ОР)</div><div class="v" id="orVal">—</div></div>
+        </div>
+        <div class="xp-formula" id="xpFormula">—</div>
       </div>
-      <p id="calcInfo" class="calc-info">—</p>
-      <div class="sheet-wrap" style="margin-top:10px">
-        <table class="sheet" id="calcGrid"></table>
+      <div class="xp-card">
+        <h3>👥 Награда за бой</h3>
+        <p class="xp-hint">Соберите список противников — итог посчитается сам.</p>
+        <div class="enc-wrap"><table class="enc-table">
+          <thead><tr><th>Тип</th><th>Уровень</th><th>Редкость</th><th>Шт.</th><th>Опыт</th><th>ОР</th><th></th></tr></thead>
+          <tbody id="encBody"></tbody>
+        </table></div>
+        <div class="enc-btns">
+          <button class="ghost" id="btnEncAdd" type="button">+ Противник</button>
+          <button class="ghost" id="btnEncClear" type="button">🗑 Очистить</button>
+        </div>
+        <div class="xp-tiles">
+          <div class="xp-tile"><div class="k">Итого опыт</div><div class="v" id="encTotalXp">—</div></div>
+          <div class="xp-tile"><div class="k">Итого ОР</div><div class="v" id="encTotalOr">—</div></div>
+        </div>
       </div>
-      <p class="tab-note" style="margin-top:8px">Функции: СУММ (SUM), СРЗНАЧ (AVERAGE), МИН, МАКС, СЧЁТ, ПРОИЗВЕД, ОКРУГЛ(x;знаков), ОКРВНИЗ, ОКРВВЕРХ, ЦЕЛОЕ, ABS, КОРЕНЬ, СТЕПЕНЬ, ОСТАТ, ЕСЛИ(усл;то;иначе) — и игровые ОПЫТ/ОР: редкость словом («Обычный»…«Легендарный», «Уникальный») или числом-коэффициентом (×1; ×1,5; ×2,5; ×5; ×7,5; ×10). Ошибки помечаются #ОШИБКА, зацикленные формулы — #ЦИКЛ.</p>
-      <p id="calcStatus" class="tab-note"></p>
-    </div>
-  </section>
-
-  <!-- ================= ВКЛАДКА: СПРАВОЧНИК ================= -->
-  <section class="tabpage" id="page-guide">
-    <p class="tab-note">Как пользоваться порталом.</p>
-    <div class="info-card" style="margin-top:0">
-      <h2>Справка</h2>
-      <ul class="menu-list">
-        <li>🎲 Сид в шапке: один и тот же сид даёт тот же результат на любой вкладке. «🔗 Ссылка с сидом» копирует адрес — открой его у друга, получишь ту же генерацию.</li>
-        <li>★ на любой карточке сохраняет её во вкладку «💾 Коллекция»; оттуда карточки печатаются буклетом — по одной на лист А4.</li>
-        <li>🌍 Мир: поле «День апокалипсиса» задаёт, сколько дней прошло с начала — описания мест и событий отсчитываются от него.</li>
-        <li>Любая строка карточки правится кликом прямо на странице.</li>
-        <li>Кнопка PNG у карточки сохраняет картинку без кнопок и служебных плашек.</li>
-      </ul>
+      <div class="xp-card wide">
+        <h3>📊 Таблица по уровням</h3>
+        <p class="xp-hint">Опыт или Жемчуг Развития для каждого уровня и редкости.</p>
+        <div class="xp-controls" style="margin-bottom:10px">
+          <div class="field"><label for="tblMode">Показать</label>
+            <select id="tblMode"><option value="xp" selected>Опыт</option><option value="or">Жемчуг Развития (ОР)</option></select></div>
+          <div class="field"><label for="tblRange">Уровни</label>
+            <select id="tblRange">
+              <option value="1-25" selected>1–25</option><option value="26-50">26–50</option>
+              <option value="51-75">51–75</option><option value="76-100">76–100</option>
+            </select></div>
+        </div>
+        <div class="xp-table-wrap"><table class="xp-table" id="xpTable"></table></div>
+      </div>
     </div>
   </section>
 
@@ -840,7 +883,6 @@
   <button class="tab" data-tab="abilities"><span class="ico">🔮</span> Умения</button>
   <button class="tab" data-tab="world"><span class="ico">🌍</span> Мир</button>
   <button class="tab" data-tab="calc"><span class="ico">🧮</span> Опыт/ОР</button>
-  <button class="tab" data-tab="guide"><span class="ico">📖</span> Справочник</button>
   <button class="tab" data-tab="collection"><span class="ico">💾</span> Коллекция<span id="collBadge"></span></button>
 </nav>
 
@@ -919,7 +961,7 @@
       t.addEventListener("click", function () { show(t.dataset.tab); });
     });
     var initial = (location.hash || "#zombie").replace("#", "");
-    var names = ["zombie", "beast", "npc", "items", "artifacts", "abilities", "world", "calc", "guide", "collection"];
+    var names = ["zombie", "beast", "npc", "items", "artifacts", "abilities", "world", "calc", "collection"];
     show(names.indexOf(initial) !== -1 ? initial : "zombie");
   })();
 
