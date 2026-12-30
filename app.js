@@ -23,6 +23,8 @@
   ];
 
   // ---------- ЧИСТОЕ ЯДРО ----------
+  function fmtRu(v) { return (Math.round(v * 10) / 10).toString().replace(".", ","); }
+
   function rollWeb(opts) {
     const levelVal = Math.max(1, Math.min(100, Math.floor(Number(opts && opts.level) || 1)));
     const forcedRarity = (opts && opts.rarity) || "Случайная";
@@ -163,9 +165,13 @@
       }
     }
 
-    // v8.56: +10 за каждую заглавную; v8.58: +5 за каждую строчную
-    for (let l of ZOMBIE_LETTERS_LIST) if (occCapital[l] > 0) stats[l] += 10 * occCapital[l];
-    for (let l of ZOMBIE_LETTERS_LIST) if (occLower[l] > 0) stats[l] += 5 * occLower[l];
+    // v8.56: +10 за каждую заглавную; v8.58: +5 за каждую строчную.
+    // v10.8 (правка хозяина): с ростом уровня ПАССИВНАЯ способность,
+    // увеличивающая характеристики, усиливается:
+    //   до 10 ур. — ×1; с 10 ур. — ×1,5; с 25 ур. — ×2; с 50 ур. — ещё ×2 (×4).
+    const passiveMult = levelVal >= 50 ? 4 : (levelVal >= 25 ? 2 : (levelVal >= 10 ? 1.5 : 1));
+    for (let l of ZOMBIE_LETTERS_LIST) if (occCapital[l] > 0) stats[l] += Math.round(10 * passiveMult) * occCapital[l];
+    for (let l of ZOMBIE_LETTERS_LIST) if (occLower[l] > 0) stats[l] += Math.round(5 * passiveMult) * occLower[l];
 
     // v8.61: множитель бьёт ВСЁ, что входит в характеристику
     for (let l of ZOMBIE_LETTERS_LIST) stats[l] = Math.round(stats[l] * ZOMBIE_STAT_MULT[l]);
@@ -257,12 +263,12 @@
     const statVerb = { P: "увеличена", D: "увеличена", I: "увеличен", H: "увеличена", S: "увеличено", V: "увеличена", N: "увеличена", E: "увеличена" };
     for (let l of ZOMBIE_LETTERS_LIST) {
       if (occCapital[l] > 0) {
-        const pts = Math.round(10 * ZOMBIE_STAT_MULT[l]) * occCapital[l];
-        abilities.push("<strong>Пассивное увеличение:</strong> " + statNamesMap[l] + " " + statVerb[l] + " на " + pts + " " + pluralRu(pts, "пункт", "пункта", "пунктов") + " меткой «" + l + "».");
+        const pts = Math.round(Math.round(10 * passiveMult) * ZOMBIE_STAT_MULT[l]) * occCapital[l];
+        abilities.push("<strong>Пассивное увеличение:</strong> " + statNamesMap[l] + " " + statVerb[l] + " на " + pts + " " + pluralRu(pts, "пункт", "пункта", "пунктов") + " меткой «" + l + "»" + (passiveMult > 1 ? " — уровневое усиление ×" + fmtRu(passiveMult) : "") + ".");
       }
       if (occLower[l] > 0) {
-        const pts = Math.round(5 * ZOMBIE_STAT_MULT[l]) * occLower[l];
-        abilities.push("<strong>Пассивное увеличение:</strong> " + statNamesMap[l] + " " + statVerb[l] + " на " + pts + " " + pluralRu(pts, "пункт", "пункта", "пунктов") + " меткой «" + l.toLowerCase() + "».");
+        const pts = Math.round(Math.round(5 * passiveMult) * ZOMBIE_STAT_MULT[l]) * occLower[l];
+        abilities.push("<strong>Пассивное увеличение:</strong> " + statNamesMap[l] + " " + statVerb[l] + " на " + pts + " " + pluralRu(pts, "пункт", "пункта", "пунктов") + " меткой «" + l.toLowerCase() + "»" + (passiveMult > 1 ? " — уровневое усиление ×" + fmtRu(passiveMult) : "") + ".");
       }
     }
 

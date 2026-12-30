@@ -526,6 +526,8 @@ for (let iter = 0; iter < 400; iter++) {
   check(html2.indexOf("Даёт ") !== -1 && html2.indexOf("ic-char") !== -1, "card bonuses line");
 }
 
+
+
 console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount);
 
 // ═══════════════════ ЛИСТЫ СПОСОБНОСТЕЙ (ability-*.js) ═══════════════════
@@ -1108,7 +1110,7 @@ let artCount = 0, npcCount = 0, abCount = 0;
   check(mf.name && mf.start_url === "./" && Array.isArray(mf.icons) && mf.icons.length >= 2,
     "v10.4: manifest.json — имя, start_url, две иконки");
   const sw = fs.readFileSync("sw.js", "utf8");
-  check(sw.indexOf("sr-gen-v10.7") !== -1, "v10.7: sw.js — версия кэша v10.7");
+  check(sw.indexOf("sr-gen-v10.8") !== -1, "v10.8: sw.js — версия кэша v10.8");
   const urls = sw.match(/"\.\/[a-z0-9._-]+"/g) || [];
   const missing = urls.map(function (u) { return u.slice(3, -1); }).filter(function (p) { return p && !fs.existsSync(p); });
   check(missing.length === 0, "v10.4: все файлы precache существуют (" + urls.length + " шт.)" +
@@ -1218,6 +1220,23 @@ let artCount = 0, npcCount = 0, abCount = 0;
   console.log("v10.7: вкладка «Опыт/ОР» — бой + разница уровней + выдача лута + баланс ОР группы — проверено");
 }
 
-console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount + ", умений " + abCount);
+// ── v10.8: пассивное увеличение характеристик зомби растёт с уровнем ──
+{
+  const at = (lvl, code) => roll({ level: lvl, rarity: "Обычный", code: code });
+  const grab = (d) => (d.abilitiesTextRaw.match(/Сила увеличена на (\d+) пункт/) || [])[1];
+  check(grab(at(9, "P")) === "10" && at(9, "P").abilitiesTextRaw.indexOf("уровневое усиление") === -1,
+    "v10.8: до 10 ур. пассив без усиления (10 пунктов)");
+  check(grab(at(10, "P")) === "15" && at(10, "P").abilitiesTextRaw.indexOf("×1,5") !== -1,
+    "v10.8: с 10 ур. пассив ×1,5 (15 пунктов)");
+  check(grab(at(25, "P")) === "20" && at(25, "P").abilitiesTextRaw.indexOf("×2") !== -1,
+    "v10.8: с 25 ур. пассив ×2 (20 пунктов)");
+  check(grab(at(50, "P")) === "40" && at(50, "P").abilitiesTextRaw.indexOf("×4") !== -1,
+    "v10.8: с 50 ур. пассив ещё ×2 (40 пунктов, ×4)");
+  // строчная поддержка тоже усиливается: 5 → 8 (×1,5) на 10 ур.
+  const low = at(10, "p");
+  check((low.abilitiesTextRaw.match(/Сила увеличена на (\d+) пункт/) || [])[1] === "8",
+    "v10.8: строчная поддержка на 10 ур. — 8 пунктов (5 × 1,5)");
+  console.log("v10.8: уровневое усиление пассива зомби (×1 / ×1,5 / ×2 / ×4) — проверено");
+}console.log("Проверено генераций: зомби " + count + ", зверей " + beastCount + ", имён NPC " + nameCount + ", предметов " + itemCount + ", артефактов " + artCount + ", полных NPC " + npcCount + ", умений " + abCount);
 if (failures > 0) { console.error("ПРОВАЛЕНО проверок: " + failures); process.exit(1); }
 console.log("ВСЕ ПРОВЕРКИ ЗЕЛЁНЫЕ");
